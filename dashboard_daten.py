@@ -230,7 +230,7 @@ def git(*a):
 
 
 def hochladen():
-    git('add', '-A')
+    git('add', 'daten.enc.js')      # nur die Daten – Programmänderungen werden von Hand committet
     if not git('diff', '--cached', '--quiet').returncode: return 'Keine Änderung'
     git('commit', '-m', f'Daten {datetime.now():%d.%m.%Y %H:%M}')
     r = git('push', '-q', 'origin', 'main')
