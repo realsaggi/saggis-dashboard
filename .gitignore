@@ -1,0 +1,7 @@
+.passwort
+.salz
+.helfer-token
+daten.json
+dashboard.log
+__pycache__/
+.claude/

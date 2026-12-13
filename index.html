@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Saggis Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='44' fill='%23f2b84b'/><path d='M50 18v32l20 12' stroke='%23141821' stroke-width='9' fill='none' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="sperre" class="sperre">
+  <form id="sperrform" class="sperrkarte" autocomplete="off">
+    <div class="logo">◔</div>
+    <h1>Saggis Dashboard</h1>
+    <p class="leise">Bitte Passwort eingeben</p>
+    <input id="pw" type="password" placeholder="Passwort" autofocus>
+    <label class="merken"><input id="merken" type="checkbox" checked> Auf diesem Gerät entsperrt lassen</label>
+    <button type="submit">Öffnen</button>
+    <p id="sperrfehler" class="fehler"></p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header class="kopf">
+    <div class="uhrblock">
+      <div id="uhr" class="uhr">--:--</div>
+      <div>
+        <div id="datum" class="datum"></div>
+        <div id="stand" class="leise klein"></div>
+      </div>
+    </div>
+    <nav class="knoepfe">
+      <span id="helferpunkt" class="punkt" title="Helfer am PC"></span>
+      <button data-knopf="alles" title="Kalender, Gmail, Untis, Uhr holen und neu hochladen">⟳ Alles aktualisieren</button>
+      <button data-knopf="untis" title="Untis holen und in den Google-Kalender eintragen">🗓 Untis → Kalender</button>
+      <button data-knopf="kalender" title="Google-Kalender in Saggis Time holen">📅 Kalender holen</button>
+      <button data-knopf="health" title="Schlaf, Training, Gewicht von der Uhr">⌚ Schlaf &amp; Uhr</button>
+      <button data-knopf="bewegung" title="Google-Zeitachse: Orte, Fahrten, Rad">🚗 Bewegung holen</button>
+      <button id="sperrknopf" class="still" title="Sperren">🔒</button>
+    </nav>
+  </header>
+  <div id="meldung" class="meldung" hidden></div>
+
+  <main class="raster">
+    <!-- links: Termine -->
+    <section class="spalte">
+      <div class="karte">
+        <h2>Heute <span id="heutezahl" class="marke"></span></h2>
+        <ol id="heute" class="zeitleiste"></ol>
+      </div>
+      <div class="karte">
+        <h2>Diese Woche</h2>
+        <div id="woche"></div>
+      </div>
+    </section>
+
+    <!-- Mitte: Jetzt + Statistik -->
+    <section class="spalte breit">
+      <div class="karte jetzt">
+        <h2>Jetzt mache ich <button id="nachtragen" class="klein still">+ nachtragen</button></h2>
+        <div id="laeuft" class="laeuft"></div>
+        <div id="schnell" class="schnell"></div>
+        <details class="aus-termin"><summary>Aus einem Termin von heute starten</summary><div id="ausTermin" class="schnell"></div></details>
+        <h3>Heute erfasst</h3>
+        <ul id="eintraege" class="eintraege"></ul>
+      </div>
+      <div class="karte">
+        <h2>Wofür geht meine Zeit drauf?
+          <span class="reiter" id="zeitraum">
+            <button data-z="1" class="an">Heute</button><button data-z="7">7 Tage</button><button data-z="30">30 Tage</button>
+          </span>
+        </h2>
+        <label class="klein leise"><input type="checkbox" id="mitSchlaf"> Schlaf mitrechnen</label>
+        <div class="kuchenzeile">
+          <svg id="kuchen" viewBox="0 0 200 200" class="kuchen"></svg>
+          <div id="legende" class="legende"></div>
+        </div>
+        <div id="balken" class="balken"></div>
+      </div>
+    </section>
+
+    <!-- rechts -->
+    <section class="spalte">
+      <div class="karte">
+        <h2>Countdowns <button id="cdNeu" class="klein still">+ neu</button></h2>
+        <ul id="countdowns" class="countdowns"></ul>
+      </div>
+      <div class="karte">
+        <h2>Tasks <button id="taskNeu" class="klein still">+ Task</button></h2>
+        <div id="tasks"></div>
+      </div>
+      <div class="karte">
+        <h2>Goals <span class="reiter" id="zielreiter"><button data-e="woche" class="an">Woche</button><button data-e="monat">Monat</button><button data-e="jahr">Jahr</button></span></h2>
+        <div id="ziele"></div>
+      </div>
+      <div class="karte">
+        <h2>Weitere Termine</h2>
+        <ul id="spaeter" class="liste"></ul>
+      </div>
+      <div class="karte">
+        <h2>Schlaf</h2>
+        <div id="schlaf" class="schlaf"></div>
+      </div>
+      <div class="karte">
+        <h2>Meine Apps</h2>
+        <div id="apps" class="apps"></div>
+        <p class="leise klein">Die Saggis-Apps öffnen nur am Desktop-PC.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlg">
+  <form id="dlgform" method="dialog">
+    <h3 id="dlgtitel"></h3>
+    <div id="dlginhalt"></div>
+    <div class="dlgknoepfe">
+      <button type="button" id="dlgweg" class="gefahr" hidden>Löschen</button>
+      <span class="frei"></span>
+      <button value="ab" type="button" id="dlgab" class="still">Abbrechen</button>
+      <button value="ok" id="dlgok">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
