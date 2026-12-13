@@ -6,3 +6,6 @@ dashboard.log
 __pycache__/
 .claude/
 pi/.zugang-passwort
+pi/owntracks.otrc
+pi/owntracks-qr.html
+pi/.owntracks-link.txt
