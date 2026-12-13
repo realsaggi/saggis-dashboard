@@ -17,7 +17,7 @@ def zugang():
 
 
 class Empfang(BaseHTTPRequestHandler):
-    def log_message(self, *a): pass
+    def log_message(self, f, *a): print(self.client_address[0], f % a, flush=True)   # landet im Journal: journalctl -u saggis-standort
 
     def antwort(self, code, text='[]'):
         b = text.encode(); self.send_response(code); self.send_header('Content-Type', 'application/json')
