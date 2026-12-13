@@ -103,29 +103,68 @@ def tage(n):
     return aus
 
 
-def ziele():
-    heute = date.today(); aus = {}
+DIENST = {'dienst', 'noten', 'projekte', 'technik'}       # wie im alten Goals-Widget: alles andere = Privat
+BERUF_KAT = set(GRUPPEN['beruflich']) | {'unterricht', 'korrektur', 'planung', 'entwicklung', 'noten'}
+
+
+def ist_dienst(bereich, kat=''):
+    """Beruflich, wenn das Goal einen dienstlichen Bereich hat; Tasks ohne Goal nach ihrer Kategorie."""
+    return bereich in DIENST if bereich else (kat or '') in BERUF_KAT
+
+
+def ziele(items=None):
+    """Goals je Zeitraum wie im alten Goals-Widget: Beruflich/Privat, Prozent, Info, Tasks zum Aufklappen, eigener Haken."""
+    heute = date.today(); jetzt = datetime.now(); aus = {}
+    items = [x for x in (items or []) if x.get('ziel')]
     for e in ('woche', 'monat', 'jahr'):
         p = K.periode(e, heute)
-        try: l = [z for z in K.ziele_von(p) if not z['vorschlag']]
+        try: alle = [z for z in K.ziele_von(p) if not z['vorschlag']]
         except Exception as x: log(f'ziele {e}: {x}'); continue
-        bereiche = {}
-        for z in l:
-            b = z['bereich'] or 'privat'
-            bereiche.setdefault(b, []).append(z['prozent_ist'] or 0)
-        aus[e] = {'periode': p, 'name': K.pname(p), 'gesamt': K.gesamt(l),
-                  'bereiche': [{'b': b, 'name': K.B_NAMEN.get(b, b), 'prozent': round(sum(v) / len(v)), 'anzahl': len(v)} for b, v in bereiche.items()],
-                  'liste': [{'id': z['id'], 'titel': z['titel'], 'bereich': z['bereich'], 'prozent': z['prozent_ist'] or 0, 'status': z['status'], 'faellig': z['faellig'] or ''} for z in l]}
+        ds, pr = [], []
+        for z in alle:
+            if z['unter'] or z['status'] == 'entfällt' or z['prozentlos']: continue
+            kinder = [{'key': x['key'], 'titel': x['titel'], 'ok': bool(x['ok']), 'd': x.get('d') or ''}
+                      for x in items if x['ziel'] == z['id'] and not x['key'].startswith(('z:', 'g:'))]
+            if z['soll_min'] and not z['schritte']:
+                info = f"{z['zeit'] // 60}:{z['zeit'] % 60:02d} von {z['soll_min'] // 60}:{z['soll_min'] % 60:02d} h"; eigen = None
+            else:
+                ok = sum(k['ok'] for k in kinder); soll = z['mindest'] or len(kinder)
+                info = (f"{ok} von {soll} {'Task' if soll == 1 else 'Tasks'}" if ok <= soll else f"{ok} Tasks erledigt, Ziel {soll}") if kinder else ''
+                eigen = None if kinder else f"z:{z['id']}"
+            g = {'id': z['id'], 'titel': z['titel'], 'bereich': z['bereich'], 'bname': K.B_NAMEN.get(z['bereich'], z['bereich']),
+                 'p': min(100, z['prozent_ist'] or 0), 'info': info, 'soll': z['mindest'] or len(kinder), 'kinder': kinder, 'eigen': eigen,
+                 'ok': z['status'] == 'erledigt', 'faellig': z['faellig'] or ''}
+            (ds if z['bereich'] in DIENST else pr).append(g)
+        if e == 'woche':
+            try:
+                tage = [t for t in K.unterricht(p, jetzt)['tage'] if not t['frei']]
+                if tage:
+                    n = sum(bool(t['vorbereitet']) for t in tage)
+                    ds.insert(0, {'id': 'vorb', 'titel': 'Unterricht vorbereiten', 'bereich': 'dienst', 'bname': K.B_NAMEN.get('dienst', 'dienst'),
+                                  'p': round(100 * n / len(tage)), 'info': f'{n} von {len(tage)} Tagen', 'soll': len(tage), 'kinder': [], 'eigen': None,
+                                  'ok': n == len(tage), 'faellig': '', 'tage': [{'d': t['d'], 'name': t['name'], 'ok': bool(t['vorbereitet'])} for t in tage]})
+            except Exception as x: log(f'unterricht: {x}')
+        for l in (ds, pr): l.sort(key=lambda g: (g['ok'], g['p'] >= 100))
+        schnitt = lambda l: round(sum(g['p'] for g in l) / len(l)) if l else 0
+        aus[e] = {'periode': p, 'name': K.pname(p), 'dienst': ds, 'privat': pr,
+                  'prozent': {'dienst': schnitt(ds), 'privat': schnitt(pr), 'gesamt': schnitt(ds + pr)},
+                  'liste': [{'id': g['id'], 'titel': g['titel'], 'bereich': g['bereich'], 'prozent': g['p'], 'faellig': g['faellig']} for g in ds + pr]}
     return aus
 
 
 def tasks():
     try:
         T.frisch(); l = T.liste()
-    except Exception as e: log(f'tasks: {e}'); return {'items': [], 'goals': []}
-    keep = ('key', 'titel', 'd', 'gruppe', 'ok', 'von', 'bis', 'goal', 'bereich', 'quelle', 'heute', 'spaet')
-    return {'items': [{k: x.get(k) for k in keep} for x in l['items']],
-            'goals': [{'id': g.get('id'), 'titel': g.get('titel'), 'bereich': g.get('bereich')} for g in l.get('goals', []) if isinstance(g, dict)]}
+    except Exception as e: log(f'tasks: {e}'); return {'items': [], 'goals': []}, []
+    kat = {f"t:{r['id']}": r['kat'] or '' for r in K.db().execute('SELECT id, kat FROM task')}
+    keep = ('key', 'titel', 'd', 'gruppe', 'ok', 'am', 'von', 'bis', 'goal', 'ziel', 'bereich', 'quelle', 'heute', 'spaet', 'haken', 'bis_d')
+    items = []
+    for x in l['items']:
+        y = {k: x.get(k) for k in keep}; y['dienst'] = ist_dienst(x.get('bereich') or '', kat.get(x['key'], ''))
+        items.append(y)
+    return ({'items': items, 'heute': l['heute'], 'woche': l['name'],
+             'goals': [{'id': g.get('id'), 'titel': g.get('n'), 'bereich': g.get('b')} for g in l.get('goals', []) if isinstance(g, dict)]},
+            l['items'])
 
 
 def schlaf():
@@ -133,15 +172,15 @@ def schlaf():
 
 
 def sammeln():
-    heute = date.today()
+    heute = date.today(); ta, roh = tasks()
     return {
         'stand': datetime.now().isoformat(timespec='seconds'),
         'heute': heute.isoformat(),
         'termine': termine(heute - timedelta(days=1), heute + timedelta(days=45)),
         'untis': untis(heute, heute + timedelta(days=45)),
         'tage': tage(31),
-        'ziele': ziele(),
-        'tasks': tasks(),
+        'ziele': ziele(roh),
+        'tasks': ta,
         'schlaf': schlaf(),
         'kat': K.KAT_NAMEN,
         'gruppen': GRUPPEN,

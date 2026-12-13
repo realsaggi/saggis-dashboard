@@ -340,15 +340,109 @@ function kuchen() {
   $('#balken').insertAdjacentHTML('afterend', '');
 }
 
+// ---------- Tasks & Goals: Beruflich / Privat ----------
+// Beruflich = Goals mit Bereich dienst, noten, projekte, technik (wie das alte Goals-Widget), Tasks ohne Goal nach ihrer Kategorie.
+const KAT = [
+  { k: 'dienst', n: 'Beruflich', i: '💼', f: 'var(--beruflich)' },
+  { k: 'privat', n: 'Privat', i: '🏡', f: 'var(--privat)' },
+];
+const klapp = LS.get('klapp', {});
+const istAuf = (id, std) => klapp[id] ?? std;
+const pz = (a, n) => n ? Math.round(100 * a / n) : 0;
+const zahl = (n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`;
+
+// Ring mit Prozent in der Mitte
+function ring(p, farbe, gross) {
+  const r = gross ? 30 : 22, s = gross ? 76 : 56, u = 2 * Math.PI * r, w = gross ? 8 : 6;
+  return `<svg class="ring" viewBox="0 0 ${s} ${s}" width="${s}" height="${s}" aria-label="${p} Prozent">
+    <circle cx="${s / 2}" cy="${s / 2}" r="${r}" stroke="var(--bg2)" stroke-width="${w}" fill="none"/>
+    <circle cx="${s / 2}" cy="${s / 2}" r="${r}" stroke="${farbe}" stroke-width="${w}" fill="none" stroke-linecap="round"
+      stroke-dasharray="${(u * Math.min(100, p) / 100).toFixed(1)} ${u.toFixed(1)}" transform="rotate(-90 ${s / 2} ${s / 2})" ${p ? '' : 'opacity="0"'}/>
+    <text x="50%" y="50%" dy=".35em" text-anchor="middle" class="ringzahl ${gross ? 'gross' : ''}">${p}<tspan class="pc">%</tspan></text></svg>`;
+}
+const leiste = (p, farbe) => `<span class="leiste"><i style="width:${Math.min(100, p)}%;background:${farbe}"></i></span>`;
+
+// Auf-/Zuklappen: Kopfzeile immer mit Pfeil und Hinweis
+function klappKopf(id, std, inhalt, hinweis) {
+  const auf = istAuf(id, std);
+  return `<button type="button" class="klappkopf" data-klapp="${esc(id)}" aria-expanded="${auf}">
+    <span class="pfeil">${auf ? '▾' : '▸'}</span>${inhalt}<span class="hinweis">${esc(hinweis || '')}${hinweis ? ' · ' : ''}${auf ? 'zuklappen' : 'aufklappen'}</span></button>`;
+}
+const klappKoerper = (id, std, html) => `<div class="klappkoerper" ${istAuf(id, std) ? '' : 'hidden'}>${html}</div>`;
+function klappBinden(wurzel) {
+  wurzel.querySelectorAll('[data-klapp]').forEach(b => b.onclick = () => {
+    const id = b.dataset.klapp, k = b.nextElementSibling, auf = k.hidden;
+    k.hidden = !auf; klapp[id] = auf; LS.set('klapp', klapp);
+    b.setAttribute('aria-expanded', auf); b.querySelector('.pfeil').textContent = auf ? '▾' : '▸';
+    const h = b.querySelector('.hinweis'); h.textContent = h.textContent.replace(/(auf|zu)klappen$/, auf ? 'zuklappen' : 'aufklappen');
+  });
+}
+
+// Haken setzen: sofort im Dashboard umrechnen, dann an Saggis Time (oder merken, wenn der PC aus ist)
+function haken(key, ok) {
+  senden('/haken', { key, ok });
+  const jetzt = new Date(), am = ok ? `${iso(jetzt)}T${hhmm(jetzt)}:00` : '';
+  (D.tasks?.items || []).filter(t => t.key === key).forEach(t => { t.ok = ok; t.am = am; if (ok) t.spaet = false; });
+  Object.values(D.ziele || {}).forEach(z => [...(z.dienst || []), ...(z.privat || [])].forEach(g => {
+    g.kinder.forEach(x => { if (x.key === key) x.ok = ok; });
+    if (g.eigen === key) { g.ok = ok; g.p = ok ? 100 : 0; }
+    (g.tage || []).forEach(t => { if ('v:' + t.d === key) t.ok = ok; });
+    if (g.tage) { const n = g.tage.filter(t => t.ok).length; g.p = pz(n, g.tage.length); g.info = `${n} von ${g.tage.length} Tagen`; }
+    else if (g.kinder.length && g.kinder.some(x => x.key === key)) {
+      const n = g.kinder.filter(x => x.ok).length, vorher = n + (ok ? -1 : 1);
+      if (g.soll && Math.abs(Math.min(100, pz(vorher, g.soll)) - g.p) <= 1) g.p = Math.min(100, pz(n, g.soll));   // nur wenn Saggis Time genauso rechnet
+      g.info = g.info.replace(/^\d+ (von|Tasks)/, (_, w) => `${n} ${w}`);
+    }
+  }));
+  tasksZeichnen(); zieleZeichnen();
+}
+function hakenBinden(wurzel) {
+  wurzel.querySelectorAll('input[data-k]').forEach(c => c.onchange = () => haken(c.dataset.k, c.checked));
+  wurzel.querySelectorAll('button[data-v]').forEach(b => b.onclick = () => haken(b.dataset.v, b.dataset.ok !== '1'));
+}
+
 // ---------- Tasks ----------
+function taskZahlen(liste) {
+  const ok = liste.filter(t => t.ok).length;
+  return { ok, n: liste.length, offen: liste.length - ok, p: pz(ok, liste.length) };
+}
 function tasksZeichnen() {
-  const it = (D.tasks?.items || []), offen = LS.get('taskNeu', []), j = iso(new Date());
-  const heute = it.filter(t => t.d === j || (t.spaet && !t.ok)), woche = it.filter(t => !heute.includes(t) && t.gruppe === 'woche' && t.d > j);
-  const z = t => `<div class="task ${t.ok ? 'ok' : ''} ${t.spaet && !t.ok ? 'spaet' : ''}"><input type="checkbox" ${t.ok ? 'checked' : ''} data-k="${esc(t.key)}"><span class="tt">${esc(t.titel)}${t.goal ? `<div class="tm">${esc(t.goal)}</div>` : ''}</span><span class="tm">${t.d === j ? (t.von != null ? zz(Math.floor(t.von / 60)) + ':' + zz(t.von % 60) : '') : TAGE[alsDatum(t.d).getDay()] + ' ' + alsDatum(t.d).getDate() + '.'}</span></div>`;
-  $('#tasks').innerHTML = `<h3 style="margin-top:0">Heute & überfällig</h3>${heute.map(z).join('') || '<div class="leer">Nichts offen 🎉</div>'}`
-    + (offen.length ? `<h3>Neu (wartet auf den PC)</h3>${offen.map(t => `<div class="task"><span>⏳</span><span class="tt">${esc(t.titel)}</span><span class="tm">${t.d ? alsDatum(t.d).getDate() + '.' + (alsDatum(t.d).getMonth() + 1) + '.' : ''}</span></div>`).join('')}` : '')
-    + (woche.length ? `<details class="zielliste"><summary>Rest der Woche (${woche.length})</summary>${woche.map(z).join('')}</details>` : '');
-  $$('#tasks [data-k]').forEach(c => c.onchange = () => { senden('/haken', { key: c.dataset.k, ok: c.checked }); c.closest('.task').classList.toggle('ok', c.checked); });
+  const j = iso(new Date()), it = (D.tasks?.items || []).filter(t => t.haken !== false);
+  const woche = it.filter(t => t.gruppe === 'woche');
+  const heuteVon = t => t.d === j || t.bis_d === j || (!t.ok && t.spaet) || (t.ok && (t.am || '').slice(0, 10) === j);
+  const zeile = t => {
+    const wann = t.d === j ? (t.von != null ? zz(Math.floor(t.von / 60)) + ':' + zz(t.von % 60) : 'heute')
+      : t.d ? TAGE[alsDatum(t.d).getDay()] + ' ' + alsDatum(t.d).getDate() + '.' : t.bis_d ? 'bis ' + alsDatum(t.bis_d).getDate() + '.' : 'Woche';
+    return `<label class="task ${t.ok ? 'ok' : ''} ${t.spaet && !t.ok ? 'spaet' : ''}"><input type="checkbox" ${t.ok ? 'checked' : ''} data-k="${esc(t.key)}"><span class="tt">${esc(t.titel)}${t.goal ? `<span class="tm">🎯 ${esc(t.goal)}</span>` : ''}</span><span class="tm">${t.spaet && !t.ok ? 'überfällig · ' : ''}${wann}</span></label>`;
+  };
+  const sortiere = l => l.sort((a, b) => a.ok - b.ok || (a.d || '9').localeCompare(b.d || '9') || (a.von ?? 1441) - (b.von ?? 1441));
+
+  const kacheln = KAT.map(k => {
+    const w = woche.filter(t => (k.k === 'dienst') === !!t.dienst), h = w.filter(heuteVon);
+    const zh = taskZahlen(h), zw = taskZahlen(w);
+    return `<div class="kachel" style="--f:${k.f}">
+      <div class="kachelname">${k.i} ${k.n}</div>
+      <div class="ringe">
+        <div class="ringfeld">${ring(zh.p, k.f)}<div><b>Heute</b><div class="klein">${zh.n ? `${zh.ok} von ${zh.n} erledigt` : 'nichts geplant'}</div><div class="klein ${zh.offen ? 'offen' : 'leise'}">${zh.offen ? zh.offen + ' offen' : zh.n ? 'alles erledigt ✓' : ''}</div></div></div>
+        <div class="ringfeld">${ring(zw.p, k.f)}<div><b>Woche</b><div class="klein">${zw.ok} von ${zw.n} erledigt</div><div class="klein ${zw.offen ? 'offen' : 'leise'}">${zw.offen ? zw.offen + ' offen' : 'alles erledigt ✓'}</div></div></div>
+      </div></div>`;
+  }).join('');
+
+  const abschnitte = KAT.map(k => {
+    const w = woche.filter(t => (k.k === 'dienst') === !!t.dienst), h = sortiere(w.filter(heuteVon)), rest = sortiere(w.filter(t => !h.includes(t)));
+    const zh = taskZahlen(h), zr = taskZahlen(rest);
+    return `<div class="klapp" style="--f:${k.f}">
+      ${klappKopf('t-' + k.k, true, `<span class="kname">${k.i} ${k.n}: heute &amp; überfällig</span>`, zh.n ? `${zh.offen} offen` : 'leer')}
+      ${klappKoerper('t-' + k.k, true, (h.map(zeile).join('') || '<div class="leer">Für heute nichts offen 🎉</div>')
+        + (rest.length ? `<div class="klapp unter">${klappKopf('t-' + k.k + '-rest', false, '<span class="kname">Rest der Woche</span>', `${zr.offen} offen, ${zr.ok} erledigt`)}${klappKoerper('t-' + k.k + '-rest', false, rest.map(zeile).join(''))}</div>` : ''))}
+    </div>`;
+  }).join('');
+
+  const neu = LS.get('taskNeu', []);
+  const el = $('#tasks');
+  el.innerHTML = `<div class="kacheln">${kacheln}</div>${abschnitte}`
+    + (neu.length ? `<h3>Neu (wartet auf den PC)</h3>${neu.map(t => `<div class="task"><span>⏳</span><span class="tt">${esc(t.titel)}</span><span class="tm">${t.d ? alsDatum(t.d).getDate() + '.' + (alsDatum(t.d).getMonth() + 1) + '.' : ''}</span></div>`).join('')}` : '');
+  klappBinden(el); hakenBinden(el);
 }
 $('#taskNeu').onclick = () => dialog('Neue Task für später', `
   <label>Was ist zu tun?<input name="titel" required placeholder="z. B. Klausur BSHI5A korrigieren"></label>
@@ -358,16 +452,33 @@ $('#taskNeu').onclick = () => dialog('Neue Task für später', `
 // ---------- Goals ----------
 let ebene = 'woche';
 $$('#zielreiter button').forEach(b => b.onclick = () => { $$('#zielreiter button').forEach(x => x.classList.toggle('an', x === b)); ebene = b.dataset.e; zieleZeichnen(); });
-const DIENST = ['dienst', 'noten', 'projekte', 'technik'];
+const schnitt = l => l.length ? Math.round(l.reduce((s, g) => s + g.p, 0) / l.length) : 0;
+function goalZeile(g, f) {
+  const id = `g-${ebene}-${g.id}`, fertig = g.ok || g.p >= 100;
+  const kopf = `<span class="gtitel ${g.eigen && g.ok ? 'durch' : ''}">${esc(g.titel)}</span>${leiste(g.p, f)}<span class="gp">${g.p} %</span>`;
+  if (g.tage) return `<div class="goal ${fertig ? 'fertig' : ''}"><div class="goalzeile"><span class="pfeil leise">•</span>${kopf}</div>
+    <div class="tagknoepfe">${g.tage.map(t => `<button type="button" class="tagknopf ${t.ok ? 'ok' : ''} ${t.d === iso(new Date()) ? 'heute' : ''}" data-v="v:${t.d}" data-ok="${t.ok ? 1 : 0}" title="${t.name} ${t.ok ? 'vorbereitet' : 'noch nicht vorbereitet'}">${t.ok ? '✓ ' : ''}${t.name.slice(0, 2)}</button>`).join('')}<span class="tm">${esc(g.info)}</span></div></div>`;
+  if (g.eigen) return `<div class="goal ${fertig ? 'fertig' : ''}"><label class="goalzeile"><input type="checkbox" data-k="${esc(g.eigen)}" ${g.ok ? 'checked' : ''}>${kopf}</label></div>`;
+  if (!g.kinder.length) return `<div class="goal ${fertig ? 'fertig' : ''}"><div class="goalzeile"><span class="pfeil leise">•</span>${kopf}</div>${g.info ? `<div class="tm einr">${esc(g.info)}</div>` : ''}</div>`;
+  const ok = g.kinder.filter(x => x.ok).length;
+  return `<div class="goal klapp ${fertig ? 'fertig' : ''}">${klappKopf(id, false, kopf, g.info || `${ok} von ${zahl(g.kinder.length, 'Task', 'Tasks')}`)}
+    ${klappKoerper(id, false, g.kinder.map(x => `<label class="task ${x.ok ? 'ok' : ''}"><input type="checkbox" data-k="${esc(x.key)}" ${x.ok ? 'checked' : ''}><span class="tt">${esc(x.titel)}</span><span class="tm">${x.d ? TAGE[alsDatum(x.d).getDay()] + ' ' + alsDatum(x.d).getDate() + '.' : ''}</span></label>`).join(''))}</div>`;
+}
 function zieleZeichnen() {
-  const z = D.ziele?.[ebene]; if (!z) return $('#ziele').innerHTML = '<div class="leer">Keine Goals.</div>';
-  const fort = (n, p, kl) => `<div class="fort ${kl || ''}"><span>${esc(n)}</span><span class="p" style="text-align:right">${p} %</span><span class="leiste"><i style="width:${Math.min(100, p)}%"></i></span></div>`;
-  const b = z.bereiche, d = b.filter(x => DIENST.includes(x.b)), p = b.filter(x => !DIENST.includes(x.b));
-  $('#ziele').innerHTML = `<div class="leise klein" style="margin-bottom:6px">${esc(z.name)} · ${z.gesamt.erledigt ?? ''}${z.gesamt.anzahl ? ' von ' + z.gesamt.anzahl + ' erledigt' : ''}</div>`
-    + fort('Gesamt', z.gesamt.prozent ?? 0, 'gesamt')
-    + (d.length ? `<h3>Beruflich</h3>${d.map(x => fort(x.name, x.prozent, 'dienst')).join('')}` : '')
-    + (p.length ? `<h3>Privat</h3>${p.map(x => fort(x.name, x.prozent)).join('')}` : '')
-    + `<details class="zielliste"><summary>Alle ${z.liste.length} Goals</summary>${z.liste.map(g => fort(g.titel, g.prozent, DIENST.includes(g.bereich) ? 'dienst' : '')).join('')}</details>`;
+  const z = D.ziele?.[ebene], el = $('#ziele');
+  if (!z || !(z.dienst?.length || z.privat?.length)) { el.innerHTML = `<div class="leer">Keine Goals ${ebene === 'jahr' ? 'für dieses Jahr' : 'in diesem Zeitraum'}.</div>`; return; }
+  const alle = [...z.dienst, ...z.privat], fertigN = alle.filter(g => g.ok || g.p >= 100).length;
+  const kopf = `<div class="gesamtzeile">${ring(schnitt(alle), 'var(--gold)', true)}<div><b>${esc(z.name)}</b>
+    <div class="klein">${fertigN} von ${zahl(alle.length, 'Goal', 'Goals')} erreicht</div>
+    <div class="klein leise">${KAT.map(k => `${k.i} ${k.n} ${schnitt(z[k.k])} %`).join(' · ')}</div></div></div>`;
+  const teile = KAT.map(k => {
+    const l = z[k.k], offen = l.filter(g => !(g.ok || g.p >= 100)), fertig = l.filter(g => g.ok || g.p >= 100), id = `z-${ebene}-${k.k}`, p = schnitt(l);
+    const inhalt = (offen.map(g => goalZeile(g, k.f)).join('') || '<div class="leer">Alles erreicht 🎉</div>')
+      + (fertig.length ? `<div class="klapp unter">${klappKopf(id + '-fertig', false, '<span class="kname">Erreicht</span>', zahl(fertig.length, 'Goal', 'Goals'))}${klappKoerper(id + '-fertig', false, fertig.map(g => goalZeile(g, k.f)).join(''))}</div>` : '');
+    return `<div class="klapp abschnitt" style="--f:${k.f}">${klappKopf(id, true, `<span class="kname">${k.i} ${k.n}</span>${leiste(p, k.f)}<span class="gp">${p} %</span>`, `${zahl(l.length, 'Goal', 'Goals')}, ${offen.length} offen`)}${klappKoerper(id, true, l.length ? inhalt : '<div class="leer">Keine Goals</div>')}</div>`;
+  }).join('');
+  el.innerHTML = kopf + teile;
+  klappBinden(el); hakenBinden(el);
 }
 
 // ---------- Schlaf, Apps ----------

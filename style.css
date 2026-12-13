@@ -42,7 +42,8 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 .raster { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(380px, 1.5fr) minmax(300px, 1fr); gap: 18px; padding: 14px 24px 40px; align-items: start; }
 @media (max-width: 1150px) { .raster { grid-template-columns: 1fr 1fr; } .spalte.breit { grid-column: 1 / -1; order: -1; } }
 @media (max-width: 720px) { .raster { grid-template-columns: 1fr; padding: 10px; } .uhr { font-size: 42px; } .kopf { padding: 14px 12px 4px; } }
-.spalte { display: grid; gap: 18px; }
+.spalte { display: grid; gap: 18px; min-width: 0; }
+.karte { min-width: 0; }
 .karte { background: var(--karte); border: 1px solid var(--linie); border-radius: var(--r); padding: 16px 18px; }
 .karte h2 { margin: 0 0 12px; font-size: 15px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--leise); font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .karte h2 > button, .karte h2 > .reiter { margin-left: auto; text-transform: none; letter-spacing: 0; }
@@ -114,7 +115,7 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 .task input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--privat); }
 .task.ok .tt { color: var(--leise); text-decoration: line-through; }
 .task .tm { font-size: 12px; color: var(--leise); }
-.task.spaet .tm { color: var(--rot); }
+.task.spaet > .tm { color: var(--rot); }
 .zielblock { margin-bottom: 12px; }
 .fort { display: grid; grid-template-columns: 1fr 44px; gap: 8px; align-items: center; font-size: 13px; margin: 5px 0; }
 .fort .leiste { grid-column: 1 / -1; height: 6px; background: var(--bg2); border-radius: 9px; overflow: hidden; margin-top: -3px; }
@@ -147,3 +148,60 @@ dialog h3 { margin: 0 0 14px; }
 .dlgknoepfe { display: flex; gap: 8px; margin-top: 18px; } .frei { flex: 1; }
 #dlgok { background: var(--gold); color: #141821; border: 0; font-weight: 600; }
 input[type=checkbox] { width: auto; vertical-align: -2px; margin-right: 6px; }
+
+/* Tasks & Goals: Beruflich / Privat mit Ringen, Balken und Klapp-Abschnitten */
+.symbol { width: 20px; height: 20px; border-radius: 5px; vertical-align: -4px; }
+.kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.kachel { background: var(--bg2); border: 1px solid var(--linie); border-top: 3px solid var(--f); border-radius: 12px; padding: 10px 12px; }
+.kachelname { font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+.ringe { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ringfeld { display: flex; gap: 8px; align-items: center; font-size: 14px; line-height: 1.3; }
+.ringfeld .klein { font-size: 12px; }
+.ringfeld .offen { color: var(--gold); }
+.ring { flex: none; }
+.ring circle { transition: stroke-dasharray .4s ease; }
+.ringzahl { fill: var(--text); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ringzahl.gross { font-size: 19px; }
+.ringzahl .pc { font-size: .6em; fill: var(--leise); font-weight: 500; }
+.leiste { display: block; height: 7px; background: var(--bg2); border-radius: 9px; overflow: hidden; }
+.leiste i { display: block; height: 100%; border-radius: 9px; transition: width .4s ease; }
+
+.klapp { border-left: 3px solid var(--f, var(--linie)); padding-left: 8px; margin: 8px 0; }
+.klapp.unter, .goal.klapp { border-left: 0; padding-left: 0; margin: 4px 0; }
+.klappkopf { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 4px; border-radius: 8px; font-size: 14px; }
+.klappkopf:hover { background: #222a37; }
+.klappkopf:focus-visible { outline: 2px solid var(--gold); }
+.klappkopf .pfeil { width: 14px; flex: none; color: var(--gold); font-size: 13px; }
+.klappkopf .kname { font-weight: 600; white-space: nowrap; }
+.klappkopf .hinweis { margin-left: auto; font-size: 12px; color: var(--leise); white-space: nowrap; padding-left: 6px; }
+.klappkopf .leiste { flex: 1; min-width: 50px; }
+.klappkoerper { padding-left: 18px; }
+.klapp.unter > .klappkopf .kname { font-weight: 500; color: var(--leise); font-size: 13px; }
+.abschnitt > .klappkopf { font-size: 15px; padding: 8px 4px; }
+
+.gesamtzeile { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; font-size: 14px; line-height: 1.4; }
+.goal { font-size: 14px; }
+.goalzeile { display: flex; align-items: center; gap: 8px; padding: 5px 4px; cursor: default; }
+label.goalzeile { cursor: pointer; }
+.goalzeile input, .task input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--f, var(--privat)); }
+.goal .gtitel { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal .leiste, .klappkopf .gtitel + .leiste { flex: 0 0 70px; }
+.gp { flex: none; width: 42px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 600; }
+.goal.fertig .gtitel { color: var(--leise); }
+.gtitel.durch { text-decoration: line-through; }
+.goal .klappkoerper .task { padding-left: 4px; }
+.tm.einr { padding-left: 26px; }
+label.task { cursor: pointer; }
+.task .tt .tm { display: block; }
+.tagknoepfe { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 2px 0 6px 26px; }
+.tagknopf { padding: 3px 10px; font-size: 12px; border-radius: 99px; }
+.tagknopf.ok { background: var(--privat); color: #10261a; border-color: transparent; font-weight: 600; }
+.tagknopf.heute { outline: 2px solid var(--gold); }
+.abschnitt > .klappkopf { flex-wrap: wrap; } .abschnitt > .klappkopf .hinweis { flex-basis: 100%; text-align: right; margin-top: -2px; }
+@media (max-width: 720px) { .klappkopf .hinweis { font-size: 11px; white-space: normal; text-align: right; } .goal .leiste, .klappkopf .gtitel + .leiste { flex-basis: 44px; } }
+@media (max-width: 720px) {
+  .goal .klappkopf, .goal .goalzeile { flex-wrap: wrap; row-gap: 3px; }
+  .goal .gtitel { flex: 1 1 calc(100% - 30px); white-space: normal; }
+  .goal .gtitel + .leiste { margin-left: 22px; flex: 1 1 60px; }
+  .goal .klappkopf .hinweis { white-space: nowrap; }
+}
