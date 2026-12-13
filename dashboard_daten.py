@@ -112,43 +112,68 @@ def ist_dienst(bereich, kat=''):
     return bereich in DIENST if bereich else (kat or '') in BERUF_KAT
 
 
+def goal_listen(p, items, jetzt=None):
+    """Goals eines Zeitraums wie im alten Goals-Widget: (beruflich, privat), je Goal Prozent, Info, Tasks, eigener Haken."""
+    jetzt = jetzt or datetime.now(); e = K.ebene_von(p)
+    alle = [z for z in K.ziele_von(p, jetzt) if not z['vorschlag']]
+    ds, pr = [], []
+    for z in alle:
+        if z['unter'] or z['status'] == 'entfällt' or z['prozentlos']: continue
+        kinder = [{'key': x['key'], 'titel': x['titel'], 'ok': bool(x['ok']), 'd': x.get('d') or ''}
+                  for x in items if x['ziel'] == z['id'] and not x['key'].startswith(('z:', 'g:'))]
+        if z['soll_min'] and not z['schritte']:
+            info = f"{z['zeit'] // 60}:{z['zeit'] % 60:02d} von {z['soll_min'] // 60}:{z['soll_min'] % 60:02d} h"; eigen = None
+        else:
+            ok = sum(k['ok'] for k in kinder); soll = z['mindest'] or len(kinder)
+            info = (f"{ok} von {soll} {'Task' if soll == 1 else 'Tasks'}" if ok <= soll else f"{ok} Tasks erledigt, Ziel {soll}") if kinder else ''
+            eigen = None if kinder else f"z:{z['id']}"
+        g = {'id': z['id'], 'titel': z['titel'], 'bereich': z['bereich'], 'bname': K.B_NAMEN.get(z['bereich'], z['bereich']),
+             'p': min(100, z['prozent_ist'] or 0), 'info': info, 'soll': z['mindest'] or len(kinder), 'kinder': kinder, 'eigen': eigen,
+             'ok': z['status'] == 'erledigt', 'status': z['status'], 'faellig': z['faellig'] or '', 'fest': z['quelle'].startswith(('note:', 'notenfrist:'))}
+        (ds if z['bereich'] in DIENST else pr).append(g)
+    if e == 'woche':
+        try:
+            tage = [t for t in K.unterricht(p, jetzt)['tage'] if not t['frei']]
+            if tage:
+                n = sum(bool(t['vorbereitet']) for t in tage)
+                ds.insert(0, {'id': 'vorb', 'titel': 'Unterricht vorbereiten', 'bereich': 'dienst', 'bname': K.B_NAMEN.get('dienst', 'dienst'),
+                              'p': round(100 * n / len(tage)), 'info': f'{n} von {len(tage)} Tagen', 'soll': len(tage), 'kinder': [], 'eigen': None,
+                              'ok': n == len(tage), 'status': '', 'faellig': '', 'fest': True,
+                              'tage': [{'d': t['d'], 'name': t['name'], 'ok': bool(t['vorbereitet'])} for t in tage]})
+        except Exception as x: log(f'unterricht: {x}')
+    for l in (ds, pr): l.sort(key=lambda g: (g['ok'], g['p'] >= 100))
+    return ds, pr
+
+
+def schnitt(l): return round(sum(g['p'] for g in l) / len(l)) if l else 0
+
+
 def ziele(items=None):
-    """Goals je Zeitraum wie im alten Goals-Widget: Beruflich/Privat, Prozent, Info, Tasks zum Aufklappen, eigener Haken."""
-    heute = date.today(); jetzt = datetime.now(); aus = {}
+    heute = date.today(); aus = {}
     items = [x for x in (items or []) if x.get('ziel')]
     for e in ('woche', 'monat', 'jahr'):
         p = K.periode(e, heute)
-        try: alle = [z for z in K.ziele_von(p) if not z['vorschlag']]
+        try: ds, pr = goal_listen(p, items)
         except Exception as x: log(f'ziele {e}: {x}'); continue
-        ds, pr = [], []
-        for z in alle:
-            if z['unter'] or z['status'] == 'entfällt' or z['prozentlos']: continue
-            kinder = [{'key': x['key'], 'titel': x['titel'], 'ok': bool(x['ok']), 'd': x.get('d') or ''}
-                      for x in items if x['ziel'] == z['id'] and not x['key'].startswith(('z:', 'g:'))]
-            if z['soll_min'] and not z['schritte']:
-                info = f"{z['zeit'] // 60}:{z['zeit'] % 60:02d} von {z['soll_min'] // 60}:{z['soll_min'] % 60:02d} h"; eigen = None
-            else:
-                ok = sum(k['ok'] for k in kinder); soll = z['mindest'] or len(kinder)
-                info = (f"{ok} von {soll} {'Task' if soll == 1 else 'Tasks'}" if ok <= soll else f"{ok} Tasks erledigt, Ziel {soll}") if kinder else ''
-                eigen = None if kinder else f"z:{z['id']}"
-            g = {'id': z['id'], 'titel': z['titel'], 'bereich': z['bereich'], 'bname': K.B_NAMEN.get(z['bereich'], z['bereich']),
-                 'p': min(100, z['prozent_ist'] or 0), 'info': info, 'soll': z['mindest'] or len(kinder), 'kinder': kinder, 'eigen': eigen,
-                 'ok': z['status'] == 'erledigt', 'faellig': z['faellig'] or ''}
-            (ds if z['bereich'] in DIENST else pr).append(g)
-        if e == 'woche':
-            try:
-                tage = [t for t in K.unterricht(p, jetzt)['tage'] if not t['frei']]
-                if tage:
-                    n = sum(bool(t['vorbereitet']) for t in tage)
-                    ds.insert(0, {'id': 'vorb', 'titel': 'Unterricht vorbereiten', 'bereich': 'dienst', 'bname': K.B_NAMEN.get('dienst', 'dienst'),
-                                  'p': round(100 * n / len(tage)), 'info': f'{n} von {len(tage)} Tagen', 'soll': len(tage), 'kinder': [], 'eigen': None,
-                                  'ok': n == len(tage), 'faellig': '', 'tage': [{'d': t['d'], 'name': t['name'], 'ok': bool(t['vorbereitet'])} for t in tage]})
-            except Exception as x: log(f'unterricht: {x}')
-        for l in (ds, pr): l.sort(key=lambda g: (g['ok'], g['p'] >= 100))
-        schnitt = lambda l: round(sum(g['p'] for g in l) / len(l)) if l else 0
         aus[e] = {'periode': p, 'name': K.pname(p), 'dienst': ds, 'privat': pr,
                   'prozent': {'dienst': schnitt(ds), 'privat': schnitt(pr), 'gesamt': schnitt(ds + pr)},
                   'liste': [{'id': g['id'], 'titel': g['titel'], 'bereich': g['bereich'], 'prozent': g['p'], 'faellig': g['faellig']} for g in ds + pr]}
+    return aus
+
+
+def verlauf():
+    """Goal-Prozent je Kategorie: die letzten 8 Wochen und die Monate dieses Jahres (für die Grafik-Seite)."""
+    heute = date.today(); aus = {'wochen': [], 'monate': []}
+    for i in range(7, -1, -1):
+        p = K.periode('woche', heute - timedelta(weeks=i))
+        try: ds, pr = goal_listen(p, [])
+        except Exception as x: log(f'verlauf {p}: {x}'); continue
+        aus['wochen'].append({'p': p, 'name': 'KW ' + p[-2:].lstrip('0'), 'dienst': schnitt(ds), 'privat': schnitt(pr), 'n': len(ds) + len(pr)})
+    for m in range(1, heute.month + 1):
+        p = f'{heute.year}-{m:02d}'
+        try: ds, pr = goal_listen(p, [])
+        except Exception as x: log(f'verlauf {p}: {x}'); continue
+        aus['monate'].append({'p': p, 'name': K.MON[m - 1][:3], 'dienst': schnitt(ds), 'privat': schnitt(pr), 'n': len(ds) + len(pr)})
     return aus
 
 
@@ -180,6 +205,8 @@ def sammeln():
         'untis': untis(heute, heute + timedelta(days=45)),
         'tage': tage(31),
         'ziele': ziele(roh),
+        'verlauf': verlauf(),
+        'bereiche': [{'b': b, 'name': n, 'dienst': b in DIENST} for b, n in K.BEREICHE],
         'tasks': ta,
         'schlaf': schlaf(),
         'kat': K.KAT_NAMEN,

@@ -30,6 +30,9 @@
         <div id="stand" class="leise klein"></div>
       </div>
     </div>
+    <div class="reiter seitenwahl" id="seitenwahl" role="tablist" aria-label="Seite">
+      <button data-seite="1" class="an" title="Übersicht mit Terminen, Tasks und Goals">① Übersicht</button><button data-seite="2" title="Alles grafisch aufgeschlüsselt">② 📊 Grafik</button>
+    </div>
     <nav class="knoepfe">
       <span id="helferpunkt" class="punkt" title="Helfer am PC"></span>
       <button data-knopf="alles" title="Kalender, Gmail, Untis, Uhr holen und neu hochladen">⟳ Alles aktualisieren</button>
@@ -70,7 +73,7 @@
         <div id="tasks"></div>
       </div>
       <div class="karte tg">
-        <h2><img class="symbol" src="symbole/goals.png" alt=""> Goals <span class="reiter" id="zielreiter"><button data-e="woche" class="an">Woche</button><button data-e="monat">Monat</button><button data-e="jahr">Jahr</button></span></h2>
+        <h2><img class="symbol" src="symbole/goals.png" alt=""> Goals <button id="goalNeu" class="klein still">+ Goal</button><span class="reiter" id="zielreiter"><button data-e="woche" class="an">Woche</button><button data-e="monat">Monat</button><button data-e="jahr">Jahr</button></span></h2>
         <div id="ziele"></div>
       </div>
       <div class="karte">
@@ -108,6 +111,10 @@
         <p class="leise klein">Die Saggis-Apps öffnen nur am Desktop-PC.</p>
       </div>
     </section>
+  </main>
+
+  <main id="grafik" class="grafik" hidden>
+    <div id="grafikinhalt" class="grafikraster"></div>
   </main>
 </div>
 

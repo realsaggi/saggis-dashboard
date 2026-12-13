@@ -52,9 +52,54 @@ def post(p, d):
         if d.get('alt'): K.db().execute('DELETE FROM eintrag WHERE id=?', (int(d['alt']),)); K.geaendert()
         return {'id': i}
     if p == '/eintrag_weg': K.db().execute('DELETE FROM eintrag WHERE id=?', (int(d['id']),)); K.geaendert(); return {}
-    if p == '/task': return T.neu(d.get('titel'), d.get('ziel'), d.get('d'), d.get('von'), d.get('bis'), False, False)
-    if p == '/haken': return {'text': T.haken(d['key'], bool(d.get('ok')))}
+    if p == '/task': r = T.neu(d.get('titel'), d.get('ziel'), d.get('d'), d.get('von'), d.get('bis'), False, False); nachbauen(); return r
+    if p == '/haken': nachbauen(60); return {'text': T.haken(d['key'], bool(d.get('ok')))}
+    if p in AENDERN: r = AENDERN[p](d); nachbauen(); return r or {}
     raise K.Fehler('Unbekannt')
+
+
+# ---------- Goals und Tasks vom Dashboard aus ändern ----------
+def ziel_id(d):
+    i = d.get('id')
+    if not str(i).isdigit(): raise K.Fehler('Dieses Goal lässt sich hier nicht ändern.')
+    return int(i)
+
+
+def ziel(d):
+    """Goal ändern (Titel, Bereich = Kategorie, Status, Frist) oder neu anlegen (mit ebene woche/monat/jahr)."""
+    f = {k: d[k] for k in ('titel', 'bereich', 'status', 'faellig') if k in d}
+    if 'bereich' in f and f['bereich'] not in K.B_NAMEN: raise K.Fehler('Unbekannter Bereich.')
+    if d.get('id') in (None, ''):
+        if d.get('ebene') not in ('woche', 'monat', 'jahr'): raise K.Fehler('Bitte Woche, Monat oder Jahr wählen.')
+        return {'id': K.ziel_neu(K.periode(d['ebene'], date.today()), f.pop('titel', ''), **f)}
+    K.ziel_aendern(ziel_id(d), **f); K.geaendert()
+
+
+def task_aendern(d):
+    if 'titel' in d or 'd' in d: T.aendern(d['key'], d.get('titel'), d.get('d'))
+    if 'ziel' in d: T.zuordnen(d['key'], d['ziel'] or None)
+    K.geaendert()
+
+
+AENDERN = {
+    '/ziel': ziel,
+    '/ziel_weg': lambda d: (K.ziel_weg(ziel_id(d)), K.geaendert()) and None,
+    '/task_aendern': task_aendern,
+    '/task_weg': lambda d: (T.weg(d['key']), K.geaendert()) and None,
+}
+_nachbau = None
+
+
+def nachbauen(sek=20):
+    """Nach Änderungen die Online-Daten bald neu bauen (mehrere Änderungen hintereinander ergeben nur einen Upload)."""
+    global _nachbau
+    if _nachbau: _nachbau.cancel()
+
+    def los():
+        try:
+            with sperre: DD.bauen()
+        except Exception: DD.log('Nachbauen: ' + traceback.format_exc())
+    _nachbau = threading.Timer(sek, los); _nachbau.daemon = True; _nachbau.start()
 
 
 def get(p, q):
