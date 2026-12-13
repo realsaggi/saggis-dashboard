@@ -14,7 +14,9 @@ Online: https://realsaggi.github.io/saggis-dashboard/ (Passwort steht nur in `.p
 ## Untis → Google Kalender
 Der Knopf holt Untis und legt `Saggis Untis.json` in Google Drive „Meine Ablage“. Das Google-Skript `google/Untis.gs` trägt das alle 15 Minuten in den Kalender ein. Einmalig: Datei im Projekt „Saggis App Sync“ auf script.google.com anlegen, `untisEinrichten` ausführen.
 
-## Bewegung (Google-Zeitachse)
+## Bewegung (GPSLogger automatisch, Google-Zeitachse von Hand)
+Automatisch: GPSLogger am Handy, siehe `GPSLogger-Anleitung.md`. Saggis Time liest den Drive-Ordner „GPSLogger for Android“ alle 10 Minuten (`saggis_gps.py`).
+
 Google speichert die Zeitachse nur auf dem Handy. Am Handy: Google Maps › Profil › Zeitachse einschalten. Export: Einstellungen › Standort › Standortdienste › Zeitachse › Zeitachse exportieren → Google Drive „Meine Ablage“. Der Knopf „Bewegung holen“ liest ihn ein; Saggis Time macht daraus Fahrten (Auto = Fahrzeit) und Orte.
 
 ## Befehle
