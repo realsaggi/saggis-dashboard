@@ -327,17 +327,60 @@ function kuchen() {
     a = a1;
   });
   const dienst = (g.unterricht?.m || 0) + (g.beruflich?.m || 0);
-  svg += `<text x="100" y="96" text-anchor="middle" fill="#e8ecf2" font-size="20" font-weight="600">${Math.round(100 * dienst / ges)} %</text><text x="100" y="114" text-anchor="middle" fill="#8b95a7" font-size="10">dienstlich</text>`;
+  svg += `<text x="100" y="96" text-anchor="middle" fill="#e8ecf2" font-size="22" font-weight="700">${Math.round(100 * dienst / ges)} %</text><text x="100" y="114" text-anchor="middle" fill="#8b95a7" font-size="10">dienstlich</text>`;
   $('#kuchen').innerHTML = ord.length ? svg : '<text x="100" y="104" text-anchor="middle" fill="#8b95a7" font-size="12">noch keine Daten</text>';
-  $('#legende').innerHTML = ord.map(gr => `<div class="leg haupt"><i style="background:${FARBE[gr]}"></i><span>${GNAME[gr]}</span><span>${dauerText(g[gr].m / zeitraum)}${zeitraum > 1 ? '<span class="leise klein">/Tag</span>' : ''}</span><span class="p">${Math.round(100 * g[gr].m / ges)} %</span></div>`
-    + Object.entries(g[gr].k).sort((x, y) => y[1] - x[1]).map(([k, m]) => `<div class="leg unter"><span>${esc(D.kat[k] || k)}</span><span>${dauerText(m / zeitraum)}</span><span class="p">${Math.round(100 * m / ges)} %</span></div>`).join('')).join('');
-  // Balken je Tag
+  $$('#kuchen path').forEach(p => p.onclick = () => zeitAufklappen(true));
+  // Kacheln je Gruppe (Zeit pro Tag, Anteil, Balken)
+  const pro = zeitraum > 1 ? '<span class="leise klein"> /Tag</span>' : '';
+  $('#legende').innerHTML = ord.map(gr => `<button type="button" class="zkachel" style="--f:${FARBE[gr]}" data-gr="${gr}" title="Aufklappen: Beruflich · Goals · Privat">
+      <span class="zkname"><i></i>${GNAME[gr]}</span><span class="zkzeit">${dauerText(g[gr].m / zeitraum)}${pro}</span>
+      <span class="zkbalken"><i style="width:${Math.round(100 * g[gr].m / ges)}%"></i></span><span class="zkp">${Math.round(100 * g[gr].m / ges)} %</span></button>`).join('')
+    || '<div class="leer">Für diesen Zeitraum ist noch nichts erfasst.</div>';
+  $$('#legende .zkachel').forEach(k => k.onclick = () => zeitAufklappen(true));
+  // Balken je Tag mit Tagesnamen
   const n = zeitraum === 1 ? 7 : zeitraum, tage = (D.tage || []).slice(-n), max = 24 * 60;
   $('#balken').innerHTML = tage.map(t => { const q = t.d === iso(new Date()) ? summeHeute() : t.summe; const gg = {}; for (const [k, m] of Object.entries(q)) { const gr = gruppeVon(k); if (gr === 'schlaf' && !mitS) continue; gg[gr] = (gg[gr] || 0) + m; }
     const tip = `${TAGE[alsDatum(t.d).getDay()]} ${alsDatum(t.d).getDate()}.${alsDatum(t.d).getMonth() + 1}.\n` + ['unterricht', 'beruflich', 'privat', 'schlaf'].filter(x => gg[x]).map(x => `${GNAME[x]} ${dauerText(gg[x])}`).join('\n');
-    return `<div class="b" style="height:100%" data-t="${esc(tip)}">${['unterricht', 'beruflich', 'privat', 'schlaf'].filter(x => gg[x]).map(x => `<span style="height:${100 * gg[x] / max}%;background:${FARBE[x]}"></span>`).join('')}</div>`; }).join('')
-    + '';
-  $('#balken').insertAdjacentHTML('afterend', '');
+    return `<div class="b ${t.d === iso(new Date()) ? 'heute' : ''}" style="height:100%" data-t="${esc(tip)}">${['unterricht', 'beruflich', 'privat', 'schlaf'].filter(x => gg[x]).map(x => `<span style="height:${100 * gg[x] / max}%;background:${FARBE[x]}"></span>`).join('')}</div>`; }).join('');
+  $('#balkenachse').innerHTML = tage.map(t => `<span>${n > 10 ? (alsDatum(t.d).getDate() % 5 ? '' : alsDatum(t.d).getDate() + '.') : TAGE[alsDatum(t.d).getDay()]}</span>`).join('');
+  zeitKlappZeichnen(g, ges);
+}
+
+// ---------- Aufklappen: links Beruflich, Mitte Goals, rechts Privat ----------
+function zeitAufklappen(auf) { klapp['zeit-auf'] = auf ?? !klapp['zeit-auf']; LS.set('klapp', klapp); kuchen(); if (klapp['zeit-auf']) $('#zeitklapp').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+function zeitKlappZeichnen(g, ges) {
+  const auf = !!klapp['zeit-auf'], el = $('#zeitklapp'), j = iso(new Date());
+  const kopf = `<button type="button" class="zeitknopf ${auf ? 'auf' : ''}" aria-expanded="${auf}" id="zeitknopf">
+    <span class="pfeil">${auf ? '▾' : '▸'}</span><span>💼 Beruflich</span><span class="zk-mitte">🎯 Goals</span><span>🏡 Privat</span>
+    <span class="hinweis">${auf ? 'zuklappen' : 'aufklappen – Zeit, Tasks und Goals im Detail'}</span></button>`;
+  if (!auf) { el.innerHTML = kopf; $('#zeitknopf').onclick = () => zeitAufklappen(false || !klapp['zeit-auf']); return; }
+  const zeile = (k, m, f) => `<div class="zzeile"><span>${esc(D.kat[k] || k)}</span><span class="zzbalken"><i style="width:${Math.max(2, Math.round(100 * m / ges))}%;background:${f}"></i></span><span class="zzwert">${dauerText(m / zeitraum)}</span></div>`;
+  const zeiten = grs => grs.flatMap(gr => Object.entries(g[gr]?.k || {}).map(([k, m]) => [k, m, katFarbe(k)])).sort((a, b) => b[1] - a[1]);
+  const mins = grs => grs.reduce((a, gr) => a + (g[gr]?.m || 0), 0);
+  const tasksVon = dn => woTasks().filter(t => !!t.dienst === dn);
+  const spalte = (kat, grs, seite) => {
+    const zt = zeiten(grs), m = mins(grs), w = tasksVon(kat.k === 'dienst'), h = w.filter(t => istHeute(t, j)), zh = zahlen(h), zw = zahlen(w);
+    const offen = h.filter(t => !t.ok).sort((a, b) => (b.spaet ? 1 : 0) - (a.spaet ? 1 : 0)).slice(0, 6);
+    return `<div class="zspalte ${seite}" style="--f:${kat.f}">
+      <div class="zskopf"><span class="zsname">${kat.i} ${kat.n}</span><span class="zszeit">${dauerText(m / zeitraum)}${zeitraum > 1 ? '<small> /Tag</small>' : ''}</span><span class="leise klein">${Math.round(100 * m / ges)} % der erfassten Zeit</span></div>
+      <h4>⏱ Zeit nach Kategorie</h4>${zt.map(([k, mm, f]) => zeile(k, mm, f)).join('') || '<div class="leer">Keine Zeit erfasst.</div>'}
+      <h4>✅ Tasks</h4>
+      <div class="zsringe"><div>${ring(zh.p, kat.f)}<span>Heute<br><b>${zh.ok}/${zh.n}</b></span></div><div>${ring(zw.p, kat.f)}<span>Woche<br><b>${zw.ok}/${zw.n}</b></span></div></div>
+      ${offen.length ? `<ul class="zsliste">${offen.map(t => `<li class="${t.spaet ? 'spaet' : ''}">${t.spaet ? '!' : '○'} ${esc(t.titel)}</li>`).join('')}</ul>` : '<div class="leer">Heute nichts offen 🎉</div>'}
+    </div>`;
+  };
+  const zw = D.ziele?.woche || { dienst: [], privat: [] }, alleG = [...zw.dienst, ...zw.privat];
+  const offeneG = alleG.filter(x => !(x.ok || x.p >= 100)).sort((a, b) => b.p - a.p).slice(0, 7);
+  const mitte = `<div class="zspalte mittig" style="--f:var(--gold)">
+    <div class="zskopf"><span class="zsname">🎯 Goals der Woche</span><span class="zszeit">${schnitt(alleG)} %</span><span class="leise klein">${alleG.filter(x => x.ok || x.p >= 100).length} von ${zahl(alleG.length, 'Goal', 'Goals')} erreicht</span></div>
+    <div class="zsgoalringe">${KAT.map(c => `<div>${ring(schnitt(zw[c.k] || []), c.f, true)}<span>${c.i} ${c.n}</span></div>`).join('')}</div>
+    <h4>Als Nächstes</h4>
+    ${offeneG.map(x => `<div class="zzeile goalz"><span>${B_ICON[x.bereich] || '•'} ${esc(x.titel)}</span><span class="zzbalken"><i style="width:${Math.max(2, x.p)}%;background:${DIENST_B.includes(x.bereich) ? 'var(--beruflich)' : 'var(--privat)'}"></i></span><span class="zzwert">${x.p} %</span></div>`).join('') || '<div class="leer">Alle Goals erreicht 🎉</div>'}
+    <button type="button" class="klein still zsweiter" id="zuGoals">alle Goals ansehen ↓</button>
+  </div>`;
+  el.innerHTML = kopf + `<div class="zeitdetail">${spalte(KAT[0], ['unterricht', 'beruflich'], 'links')}${mitte}${spalte(KAT[1], ['privat'].concat($('#mitSchlaf').checked ? ['schlaf'] : []), 'rechts')}</div>`;
+  $('#zeitknopf').onclick = () => zeitAufklappen(false);
+  $('#zuGoals').onclick = () => $('#ziele').closest('.karte').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // ---------- Tasks & Goals: Beruflich / Privat ----------
@@ -396,7 +439,7 @@ function haken(key, ok) {
       g.info = g.info.replace(/^\d+ (von|Tasks)/, (_, w) => `${n} ${w}`);
     }
   }));
-  tasksZeichnen(); zieleZeichnen();
+  tasksZeichnen(); zieleZeichnen(); heuteKarteZeichnen(); if (klapp['zeit-auf']) kuchen();
 }
 function hakenBinden(wurzel) {
   wurzel.querySelectorAll('.stift').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); bearbeiten(b.dataset.s); });
@@ -916,10 +959,65 @@ function grafikZeichnen() {
   buehnenBinden(el); kartenBinden(el); kippenBinden(el); tippBinden(); sprungBinden(el); anwachsen(el); hochzaehlen(el);
 }
 
+// ---------- Seite 1: Heute erledigt | Goal wählen + Tasks anlegen | Heute noch dran ----------
+let goalWahl = LS.get('goalWahl', null), goalFilter = LS.get('goalFilter', 'alle');
+function heuteKarteZeichnen() {
+  if (!D || !$('#heutekarte')) return;
+  const j = iso(new Date()), l = woTasks().filter(t => istHeute(t, j));
+  const erledigt = l.filter(t => t.ok), offen = l.filter(t => !t.ok).sort((a, b) => (b.spaet ? 1 : 0) - (a.spaet ? 1 : 0) || (a.von ?? 1441) - (b.von ?? 1441));
+  const zeile = t => `<label class="hzeile ${t.ok ? 'ok' : ''} ${t.spaet && !t.ok ? 'spaet' : ''}" style="--f:${t.dienst ? 'var(--beruflich)' : 'var(--privat)'}">
+      ${String(t.key).startsWith('neu:') ? '<span class="warte">⏳</span>' : `<input type="checkbox" data-k="${esc(t.key)}" ${t.ok ? 'checked' : ''}>`}
+      <span class="htitel">${t.dienst ? '💼' : '🏡'} ${esc(t.titel)}${t.goal ? `<small>🎯 ${esc(t.goal)}</small>` : ''}</span>
+      <span class="hzeit">${t.spaet && !t.ok ? 'überfällig' : t.von != null ? zz(Math.floor(t.von / 60)) + ':' + zz(t.von % 60) : ''}</span></label>`;
+  const pz2 = l.length ? Math.round(100 * erledigt.length / l.length) : 0;
+
+  // Goals zum Auswählen (Woche und Monat, offene zuerst)
+  const goals = ['woche', 'monat'].flatMap(e => [...(D.ziele?.[e]?.dienst || []), ...(D.ziele?.[e]?.privat || [])].map(g => ({ ...g, e })))
+    .filter(g => /^\d+$/.test(String(g.id)) && g.status !== 'entfällt')
+    .filter(g => goalFilter === 'alle' || (goalFilter === 'dienst') === DIENST_B.includes(g.bereich))
+    .sort((a, b) => (a.ok || a.p >= 100) - (b.ok || b.p >= 100) || (a.e === 'woche' ? 0 : 1) - (b.e === 'woche' ? 0 : 1) || b.p - a.p);
+  const g = goals.find(x => String(x.id) === String(goalWahl)) || null;
+  const kachel = x => `<button type="button" class="gkachel ${String(x.id) === String(goalWahl) ? 'an' : ''} ${x.ok || x.p >= 100 ? 'fertig' : ''}" data-g="${x.id}" style="--f:${DIENST_B.includes(x.bereich) ? 'var(--beruflich)' : 'var(--privat)'}" title="${esc(x.titel)}">
+      <span class="gbild">${B_ICON[x.bereich] || '🎯'}</span><span class="gtext">${esc(x.titel)}</span>
+      <span class="gfort"><i style="width:${x.p}%"></i></span><span class="gzahl2">${x.p} %${x.e === 'monat' ? ' · Monat' : ''}</span></button>`;
+  const detail = g ? (() => {
+    const kinder = (goalVon(g.id)?.kinder || []);
+    return `<div class="gdetail" style="--f:${DIENST_B.includes(g.bereich) ? 'var(--beruflich)' : 'var(--privat)'}">
+      <div class="gdkopf"><span class="gdbild">${B_ICON[g.bereich] || '🎯'}</span><div><b>${esc(g.titel)}</b><div class="klein leise">${esc(g.bname || '')} · ${g.p} % ${g.info ? '· ' + esc(g.info) : ''}</div></div>${stift('z:' + g.id)}</div>
+      ${kinder.length ? kinder.map(x => `<label class="hzeile ${x.ok ? 'ok' : ''}">${String(x.key).startsWith('neu:') ? '<span class="warte">⏳</span>' : `<input type="checkbox" data-k="${esc(x.key)}" ${x.ok ? 'checked' : ''}>`}<span class="htitel">${esc(x.titel)}</span><span class="hzeit">${x.d ? TAGE[alsDatum(x.d).getDay()] + ' ' + alsDatum(x.d).getDate() + '.' : ''}</span></label>`).join('') : '<div class="leer">Noch keine Tasks – leg unten die erste an.</div>'}
+      <form class="gneu" id="gneu"><input name="titel" placeholder="Neue Task für dieses Goal …" required><input name="d" type="date" min="${j}" title="Tag (leer = diese Woche)"><button type="submit">+ Anlegen</button></form>
+    </div>`;
+  })() : '<div class="gdetail leerwahl">👆 Tippe oben auf ein Goal: Dann siehst du seine Tasks und kannst neue dafür anlegen.</div>';
+
+  $('#heutekarte').innerHTML = `
+    <div class="hspalte erledigt"><div class="hkopf"><span>✓ Heute erledigt</span><b>${erledigt.length}</b></div>
+      <div class="hfort"><i style="width:${pz2}%"></i></div><div class="klein leise">${erledigt.length} von ${l.length} geschafft · ${pz2} %</div>
+      <div class="hliste">${erledigt.map(zeile).join('') || '<div class="leer">Noch nichts – los geht’s! 💪</div>'}</div></div>
+    <div class="hspalte goalwahl"><div class="hkopf"><span>🎯 Goal wählen → Tasks anlegen</span>
+      <span class="reiter" id="goalfilter">${[['alle', 'Alle'], ['dienst', '💼'], ['privat', '🏡']].map(([k, n]) => `<button type="button" data-f="${k}" class="${goalFilter === k ? 'an' : ''}">${n}</button>`).join('')}</span></div>
+      <div class="gkacheln">${goals.map(kachel).join('') || '<div class="leer">Keine Goals.</div>'}</div>${detail}</div>
+    <div class="hspalte offen"><div class="hkopf"><span>○ Heute noch dran</span><b>${offen.length}</b></div>
+      <div class="klein leise">${offen.filter(t => t.spaet).length ? `<span class="rot">${offen.filter(t => t.spaet).length} überfällig</span> · ` : ''}abhaken, sobald erledigt</div>
+      <div class="hliste">${offen.map(zeile).join('') || '<div class="leer">Alles erledigt 🎉</div>'}</div></div>`;
+  const el = $('#heutekarte');
+  hakenBinden(el);
+  el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { goalWahl = String(goalWahl) === b.dataset.g ? null : b.dataset.g; LS.set('goalWahl', goalWahl); heuteKarteZeichnen(); });
+  el.querySelectorAll('#goalfilter [data-f]').forEach(b => b.onclick = () => { goalFilter = b.dataset.f; LS.set('goalFilter', goalFilter); heuteKarteZeichnen(); });
+  const f = $('#gneu');
+  if (f && g) f.onsubmit = e => {
+    e.preventDefault(); const titel = f.titel.value.trim(), d = f.d.value; if (!titel) return;
+    const key = 'neu:' + Date.now(), dn = DIENST_B.includes(g.bereich);
+    D.tasks.items.push({ key, titel, d, gruppe: 'woche', ok: false, ziel: g.id, goal: g.titel, bereich: g.bereich, dienst: dn, haken: true, spaet: false });
+    goalVon(g.id)?.kinder.push({ key, titel, ok: false, d });
+    senden('/task', { titel, ziel: +g.id, d }); tasksZeichnen(); zieleZeichnen(); heuteKarteZeichnen();
+    setTimeout(() => $('#gneu input[name=titel]')?.focus(), 30);
+  };
+}
+
 // ---------- alles zeichnen ----------
 function alles() {
   const st = new Date(D.stand);
   $('#stand').textContent = `Daten von ${st.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`;
-  termineZeichnen(); jetztZeichnen(); kuchen(); tasksZeichnen(); zieleZeichnen(); schlafZeichnen(); appsZeichnen(); countdowns();
+  termineZeichnen(); jetztZeichnen(); kuchen(); tasksZeichnen(); zieleZeichnen(); heuteKarteZeichnen(); schlafZeichnen(); appsZeichnen(); countdowns();
   if (seite === 2) grafikZeichnen();
 }

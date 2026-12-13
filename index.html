@@ -46,6 +46,28 @@
   <div id="meldung" class="meldung" hidden></div>
 
   <main class="raster">
+    <!-- ganz oben: Wofür geht meine Zeit drauf? (aufklappbar: links Beruflich, Mitte Goals, rechts Privat) -->
+    <section class="karte zeitkarte">
+      <h2>⏱ Wofür geht meine Zeit drauf?
+        <label class="klein leise schlafwahl"><input type="checkbox" id="mitSchlaf"> Schlaf mitrechnen</label>
+        <span class="reiter" id="zeitraum">
+          <button data-z="1" class="an">Heute</button><button data-z="7">7 Tage</button><button data-z="30">30 Tage</button>
+        </span>
+      </h2>
+      <div class="zeitoben">
+        <svg id="kuchen" viewBox="0 0 200 200" class="kuchen" role="img" aria-label="Zeit nach Bereichen"></svg>
+        <div id="legende" class="zeitkacheln"></div>
+        <div class="zeittage"><div id="balken" class="balken"></div><div id="balkenachse" class="balkenachse"></div></div>
+      </div>
+      <div id="zeitklapp"></div>
+    </section>
+
+    <!-- darunter: Heute erledigt | Goal wählen + Tasks anlegen | Heute noch dran -->
+    <section class="karte heutekarte-rahmen">
+      <h2>✅ Heute &amp; Goals <span class="klein leise kleinschrift">was ich gemacht habe · was ich noch machen muss</span></h2>
+      <div id="heutekarte" class="heutekarte"></div>
+    </section>
+
     <!-- links: Termine -->
     <section class="spalte">
       <div class="karte">
@@ -75,19 +97,6 @@
       <div class="karte tg">
         <h2><img class="symbol" src="symbole/goals.png" alt=""> Goals <button id="goalNeu" class="klein still">+ Goal</button><span class="reiter" id="zielreiter"><button data-e="woche" class="an">Woche</button><button data-e="monat">Monat</button><button data-e="jahr">Jahr</button></span></h2>
         <div id="ziele"></div>
-      </div>
-      <div class="karte">
-        <h2>Wofür geht meine Zeit drauf?
-          <span class="reiter" id="zeitraum">
-            <button data-z="1" class="an">Heute</button><button data-z="7">7 Tage</button><button data-z="30">30 Tage</button>
-          </span>
-        </h2>
-        <label class="klein leise"><input type="checkbox" id="mitSchlaf"> Schlaf mitrechnen</label>
-        <div class="kuchenzeile">
-          <svg id="kuchen" viewBox="0 0 200 200" class="kuchen"></svg>
-          <div id="legende" class="legende"></div>
-        </div>
-        <div id="balken" class="balken"></div>
       </div>
     </section>
 
