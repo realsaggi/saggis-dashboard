@@ -643,6 +643,8 @@ function anwachsen(wurzel) {
     wurzel.querySelectorAll('[data-hoehe]').forEach(e => e.style.setProperty('--h', e.dataset.hoehe));
     wurzel.querySelectorAll('[data-sh]').forEach(e => e.style.height = e.dataset.sh);
     wurzel.querySelectorAll('.zeichnen').forEach(e => e.classList.add('los'));
+    wurzel.querySelectorAll('[data-setze]').forEach(e => e.dataset.setze.split(';').forEach(p => { const [k, v] = p.split(':'); e.style.setProperty(k, v); }));
+    setTimeout(() => wurzel.querySelectorAll('.schild').forEach(s => s.classList.add('da')), ruhig.matches ? 0 : 1250);
   }));
 }
 function ringG(p, farbe, groesse = 120, breite = 12, mitte = '') {
@@ -686,30 +688,148 @@ function kennzahlen() {
   return k;
 }
 
+// ---------- 3D-Bühnen: drehbar, mit Ansichten und schwebenden Werten ----------
+const ANSICHT = { schraeg: { x: 58, z: -34 }, vorne: { x: 78, z: 0 }, oben: { x: 12, z: 0 }, seite: { x: 64, z: -72 } };
+const buehneZustand = id => LS.get('b3d_' + id, { ...ANSICHT.schraeg, modus: 'wiegen' });
+// Quader: Boden bei --z, Höhe --h, Farbe --f. art: voll | glas
+const quader = (art, h, z = 0, tip = '', extra = '') => `<div class="quader ${art}" data-setze="--h:${Math.max(1, h).toFixed(1)}px" style="--h:0px;--z:${z.toFixed(1)}px;${extra}" ${tip ? `data-tip="${esc(tip)}"` : ''}>${['oben', 'n', 's', 'o', 'w'].map(f => `<i class="f ${f}"></i>`).join('')}</div>`;
+const schild = (text, hz, kl = '') => `<div class="schild ${kl}" style="--hz:${hz.toFixed(0)}px">${text}</div>`;
+function buehne(id, breite, tiefe, inhalt, hinweis) {
+  const s = buehneZustand(id);
+  return `<div class="szene" data-szene="${id}"><div class="buehne ${s.modus}" style="width:${breite}px;height:${tiefe}px;--rx0:${s.x}deg;--rz0:${s.z}deg">${inhalt}</div></div>
+    <div class="ansichten" data-fuer="${id}" role="group" aria-label="Ansicht">
+      ${[['schraeg', '◢ Schräg'], ['vorne', '▭ Vorne'], ['seite', '◣ Seite'], ['oben', '▦ Oben']].map(([a, n]) => `<button type="button" data-a="${a}">${n}</button>`).join('')}
+      <button type="button" data-a="drehen" class="${s.modus === 'drehen' ? 'an' : ''}" title="Langsam rundherum drehen">🔄 Drehen</button>
+    </div>${hinweis ? `<p class="klein leise mitte">${hinweis}</p>` : ''}`;
+}
+function buehnenBinden(wurzel) {
+  wurzel.querySelectorAll('[data-szene]').forEach(sz => {
+    const id = sz.dataset.szene, b = sz.querySelector('.buehne'); let start = null;
+    const setzen = (s, sanft) => {
+      b.classList.toggle('sanft', !!sanft); b.style.setProperty('--rx0', s.x + 'deg'); b.style.setProperty('--rz0', s.z + 'deg');
+      b.classList.remove('wiegen', 'drehen', 'still'); void b.offsetWidth; b.classList.add(s.modus); LS.set('b3d_' + id, s);
+      wurzel.querySelectorAll(`[data-fuer="${id}"] [data-a="drehen"]`).forEach(x => x.classList.toggle('an', s.modus === 'drehen'));
+    };
+    sz.onpointerdown = e => { if (e.button) return; start = { x: e.clientX, y: e.clientY, s: buehneZustand(id), weg: 0 }; sz.setPointerCapture(e.pointerId); b.classList.add('zieht'); };
+    sz.onpointermove = e => {
+      if (!start) return; start.weg = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+      const s = { x: Math.max(8, Math.min(82, start.s.x - (e.clientY - start.y) * 0.3)), z: start.s.z + (e.clientX - start.x) * 0.45, modus: 'still' };
+      b.style.setProperty('--rx0', s.x + 'deg'); b.style.setProperty('--rz0', s.z + 'deg'); start.neu = s;
+    };
+    sz.onpointerup = sz.onpointercancel = () => { if (!start) return; window._gezogen = start.weg > 6; b.classList.remove('zieht'); if (start.neu) setzen(start.neu); start = null; };
+    wurzel.querySelectorAll(`[data-fuer="${id}"] button`).forEach(k => k.onclick = () => {
+      const alt = buehneZustand(id);
+      setzen(k.dataset.a === 'drehen' ? { ...alt, modus: alt.modus === 'drehen' ? 'wiegen' : 'drehen' } : { ...ANSICHT[k.dataset.a], modus: 'wiegen' }, true);
+    });
+  });
+}
+
+const reihenLegende = (a, b) => `<div class="legende-g"><span><i class="voll" style="--f:${FARBEN.dienst}"></i>💼 Beruflich (${a})</span><span><i class="voll" style="--f:${FARBEN.privat}"></i>🏡 Privat (${b})</span></div>`;
 // 2) Beruflich und Privat als 3D-Säulen
-let dreh = LS.get('dreh', { x: 58, z: -34 });
 function saeulen3d(k) {
-  const spalten = [['heute', 'Tasks heute'], ['woche', 'Tasks Woche'], ['gw', 'Goals Woche'], ['gm', 'Goals Monat']];
-  const H = 118;
-  const quader = (cls, h, titel) => `<div class="quader ${cls}" data-hoehe="${h}px" style="--h:0px" title="${esc(titel)}">${['oben', 'n', 's', 'o', 'w'].map(f => `<i class="f ${f}"></i>`).join('')}</div>`;
+  const spalten = [['heute', 'Tasks heute'], ['woche', 'Tasks Woche'], ['gw', 'Goals Woche'], ['gm', 'Goals Monat']], H = 120, Z = 92, R = 100;
   let html = '';
   KAT.forEach((c, r) => spalten.forEach(([s, n], i) => {
-    const v = typeof k[c.k][s] === 'object' ? k[c.k][s].p : k[c.k][s];
-    const txt = typeof k[c.k][s] === 'object' ? `${c.n} · ${n}: ${v} % (${k[c.k][s].ok} von ${k[c.k][s].n} erledigt)` : `${c.n} · ${n}: ${v} %`;
-    html += `<div class="zelle" style="left:${i * 84 + 18}px;top:${r * 96 + 22}px;--f:${FARBEN[c.k]}">
-      ${quader('glas', H, txt)}${quader('voll', Math.max(2, H * v / 100), txt)}</div>`;
+    const x = k[c.k][s], v = typeof x === 'object' ? x.p : x, h = Math.max(2, H * v / 100);
+    const tip = `${c.i} ${c.n} · ${n}\n${v} % erledigt${typeof x === 'object' ? `\n${x.ok} von ${x.n} Tasks, ${x.offen} offen` : ''}`;
+    html += `<div class="zelle" style="left:${i * Z + 22}px;top:${r * R + 24}px;--f:${FARBEN[c.k]}">${quader('glas', H, 0, tip)}${quader('voll', h, 0, tip)}${schild(`${v}<small>%</small>`, h + 14)}</div>`;
   }));
-  const boden = spalten.map(([, n], i) => `<span class="bodentext" style="left:${i * 84 + 6}px;top:206px">${n}</span>`).join('')
-    + KAT.map((c, r) => `<span class="bodentext reihe" style="left:362px;top:${r * 96 + 36}px">${c.i} ${c.n}</span>`).join('');
-  const tabelle = `<table class="werte"><thead><tr><th></th>${spalten.map(([, n]) => `<th>${n}</th>`).join('')}</tr></thead><tbody>${KAT.map(c => `<tr><th><span class="punkt-f" style="background:${FARBEN[c.k]}"></span>${c.i} ${c.n}</th>${spalten.map(([s]) => { const x = k[c.k][s]; return `<td><b>${typeof x === 'object' ? x.p : x} %</b>${typeof x === 'object' ? `<small>${x.ok}/${x.n}</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
-  return `<div class="szene" id="szene"><div class="buehne" id="buehne" style="--rx:${dreh.x}deg;--rz:${dreh.z}deg">${boden}${html}</div></div>
-    <p class="klein leise mitte">Höhe = Prozent erledigt · durchsichtig = 100 % · mit der Maus oder dem Finger drehen</p>${tabelle}`;
+  const boden = spalten.map(([, n], i) => `<span class="bodentext" style="left:${i * Z + 6}px;top:${2 * R + 22}px">${n}</span>`).join('')
+;
+  const tabelle = `<details class="tabelle"><summary>▸ Zahlen als Tabelle</summary><table class="werte"><thead><tr><th></th>${spalten.map(([, n]) => `<th>${n}</th>`).join('')}</tr></thead><tbody>${KAT.map(c => `<tr><th><span class="punkt-f" style="background:${FARBEN[c.k]}"></span>${c.i} ${c.n}</th>${spalten.map(([s]) => { const x = k[c.k][s]; return `<td><b>${typeof x === 'object' ? x.p : x} %</b>${typeof x === 'object' ? `<small>${x.ok}/${x.n}</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></details>`;
+  return buehne('saeulen', 4 * Z + 22, 2 * R + 40, boden + html, 'Säule = erledigt · Glas = 100 % · ziehen zum Drehen, Säule antippen für Details') + reihenLegende('hinten', 'vorn') + tabelle;
 }
-function drehenBinden() {
-  const s = $('#szene'), b = $('#buehne'); if (!s) return; let start = null;
-  s.onpointerdown = e => { start = { x: e.clientX, y: e.clientY, d: { ...dreh } }; s.setPointerCapture(e.pointerId); b.classList.add('zieht'); };
-  s.onpointermove = e => { if (!start) return; dreh = { z: start.d.z + (e.clientX - start.x) * 0.4, x: Math.max(20, Math.min(80, start.d.x - (e.clientY - start.y) * 0.3)) }; b.style.setProperty('--rx', dreh.x + 'deg'); b.style.setProperty('--rz', dreh.z + 'deg'); };
-  s.onpointerup = s.onpointercancel = () => { start = null; b.classList.remove('zieht'); LS.set('dreh', dreh); };
+
+// 4) Diese Woche als 3D-Türme: je Tag ein Turm Beruflich und einer Privat (unten erledigt, oben offen als Glas)
+function wocheTuerme() {
+  const w = woTasks(), j = iso(new Date()), mo = new Date(); mo.setHours(12, 0, 0, 0); mo.setDate(mo.getDate() - (mo.getDay() + 6) % 7);
+  const tage = [...Array(7)].map((_, i) => { const d = new Date(mo); d.setDate(d.getDate() + i); return iso(d); });
+  const ohne = w.filter(t => !t.d || t.d < tage[0] || t.d > tage[6]);
+  const max = Math.max(1, ...tage.flatMap(d => KAT.map(c => w.filter(t => t.d === d && (c.k === 'dienst') === !!t.dienst).length)));
+  const E = Math.min(30, 150 / max), Z = 88, R = 104;
+  let html = '';
+  tage.forEach((d, i) => {
+    const name = TAGE[alsDatum(d).getDay()];
+    html += `<span class="bodenfeld ${d === j ? 'heute' : ''}" style="left:${i * Z + 6}px;top:6px;width:${Z - 8}px;height:${2 * R + 4}px"></span>`
+      + `<span class="bodentext tag ${d === j ? 'heute' : ''}" style="left:${i * Z + 8}px;top:${2 * R + 18}px">${name} ${alsDatum(d).getDate()}.</span>`;
+    KAT.forEach((c, r) => {
+      const l = w.filter(t => t.d === d && (c.k === 'dienst') === !!t.dienst), ok = l.filter(t => t.ok).length, of = l.length - ok;
+      if (!l.length) return;
+      const tip = `${name} ${alsDatum(d).getDate()}. · ${c.i} ${c.n}\n${ok} erledigt, ${of} offen\n${l.slice(0, 6).map(t => (t.ok ? '✓ ' : '○ ') + t.titel).join('\n')}${l.length > 6 ? '\n…' : ''}`;
+      html += `<div class="zelle klein3d" style="left:${i * Z + 18}px;top:${r * R + 26}px;--f:${FARBEN[c.k]};--w:48px">
+        ${ok ? quader('voll', ok * E, 0, tip) : ''}${of ? quader('glas offen', of * E, ok * E, tip) : ''}${schild(`${ok}/${l.length}`, l.length * E + 12, 'klein')}</div>`;
+    });
+  });
+  const ohneTeile = KAT.flatMap(c => { const l = ohne.filter(t => (c.k === 'dienst') === !!t.dienst), ok = l.filter(t => t.ok).length; return [[c, 'ok', ok], [c, 'offen', l.length - ok]]; }).filter(x => x[2]);
+  return reihenLegende('hintere Reihe', 'vordere Reihe') + buehne('woche', 7 * Z + 10, 2 * R + 12, html, 'Turm = Tasks des Tages · voll = erledigt · Glas = offen · Turm antippen zeigt die Tasks')
+    + (ohne.length ? `<div class="ohnetag"><div class="klein"><b>Ohne festen Tag</b> (Woche, Monatsziele, Überfälliges): ${ohne.filter(t => t.ok).length} von ${ohne.length} erledigt</div>
+    <div class="querbalken">${ohneTeile.map(([c, a, n]) => `<span class="${a}" style="--f:${FARBEN[c.k]}" data-w="${100 * n / ohne.length}%" data-tip="${c.i} ${c.n} ${a === 'ok' ? 'erledigt' : 'offen'}: ${n}">${n >= 3 ? n : ''}</span>`).join('')}</div></div>` : '')
+    + `<div class="legende-g"><span><i class="voll" style="--f:${FARBEN.dienst}"></i>💼 erledigt</span><span><i class="hohl" style="--f:${FARBEN.dienst}"></i>💼 offen</span><span><i class="voll" style="--f:${FARBEN.privat}"></i>🏡 erledigt</span><span><i class="hohl" style="--f:${FARBEN.privat}"></i>🏡 offen</span></div>`;
+}
+
+// 5) Goals nach Bereich: Karten zum Umdrehen (vorne Ring, hinten die Goals)
+let grafikEbene = 'woche';
+function bereichKacheln() {
+  const z = D.ziele?.[grafikEbene]; if (!z) return '<div class="leer">Keine Goals.</div>';
+  const g = {}; [...z.dienst, ...z.privat].forEach(x => (g[x.bereich] = g[x.bereich] || []).push(x));
+  const namen = Object.fromEntries(bereiche().map(b => [b.b, b.name]));
+  return Object.entries(g).sort((a, b) => DIENST_B.includes(b[0]) - DIENST_B.includes(a[0]) || schnitt(b[1]) - schnitt(a[1])).map(([b, l], i) => {
+    const p = schnitt(l), f = DIENST_B.includes(b) ? FARBEN.dienst : FARBEN.privat, ok = l.filter(x => x.ok || x.p >= 100).length;
+    return `<div class="bkachel kipp" style="--f:${f};animation-delay:${i * 60}ms" tabindex="0" role="button" aria-label="${esc(namen[b] || b)}: ${p} Prozent. Umdrehen zeigt die Goals">
+      <div class="binnen">
+        <div class="bseite vorn">${ringG(p, f, 74, 8, `<text x="37" y="37" dy=".1em" text-anchor="middle" class="bicon">${B_ICON[b] || '•'}</text>`)}
+          <div><div class="bname">${esc(namen[b] || b)}</div><div class="bp"><span data-zahl="${p}">0</span> %</div><div class="klein leise">${ok} von ${zahl(l.length, 'Goal', 'Goals')} erreicht</div><div class="umdrehen">↻ Goals ansehen</div></div></div>
+        <div class="bseite hinten"><div class="bname">${B_ICON[b] || ''} ${esc(namen[b] || b)}</div>
+          ${l.map(x => `<div class="bgoal"><span>${esc(x.titel)}</span><span class="bgl"><i style="width:${x.p}%;background:${f}"></i></span><b>${x.p} %</b></div>`).join('')}</div>
+      </div></div>`;
+  }).join('');
+}
+function kartenBinden(wurzel) {
+  wurzel.querySelectorAll('.bkachel').forEach(k => {
+    const um = () => k.classList.toggle('gedreht');
+    k.onclick = um; k.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); um(); } };
+  });
+}
+
+// Karten neigen sich zur Maus (nur mit Maus, nicht bei „weniger Bewegung“)
+const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
+function kippenBinden(wurzel) {
+  wurzel.querySelectorAll('.kipp').forEach(k => {
+    k.onpointermove = e => {
+      if (e.pointerType !== 'mouse' || ruhig.matches) return;
+      const r = k.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      k.style.setProperty('--ky', (x * 14).toFixed(1) + 'deg'); k.style.setProperty('--kx', (-y * 14).toFixed(1) + 'deg');
+      k.style.setProperty('--gx', ((x + .5) * 100).toFixed(0) + '%'); k.style.setProperty('--gy', ((y + .5) * 100).toFixed(0) + '%'); k.classList.add('kippt');
+    };
+    k.onpointerleave = () => { k.style.setProperty('--kx', '0deg'); k.style.setProperty('--ky', '0deg'); k.classList.remove('kippt'); };
+  });
+}
+
+// Infos zum Antippen oder Drüberfahren (ersetzt title, geht auch am Handy)
+function tippBinden() {
+  if (window._tipp) return; window._tipp = true;
+  const t = document.createElement('div'); t.id = 'tipp'; t.hidden = true; t.setAttribute('role', 'tooltip'); document.body.appendChild(t);
+  let zu = null;
+  const zeigen = (el, x, y) => {
+    t.textContent = el.dataset.tip; t.hidden = false;
+    const b = t.offsetWidth, h = t.offsetHeight; t.style.left = Math.max(8, Math.min(innerWidth - b - 8, x + 14)) + 'px'; t.style.top = Math.max(8, y - h - 14 < 8 ? y + 18 : y - h - 14) + 'px';
+  };
+  document.addEventListener('pointermove', e => { const el = e.target.closest?.('[data-tip]'); if (e.pointerType !== 'mouse') return; if (el && $('#grafik') && !$('#grafik').hidden) zeigen(el, e.clientX, e.clientY); else t.hidden = true; });
+  document.addEventListener('click', e => { const el = e.target.closest?.('[data-tip]'); if (!el || $('#grafik').hidden || window._gezogen) { window._gezogen = false; return; } zeigen(el, e.clientX, e.clientY); clearTimeout(zu); zu = setTimeout(() => t.hidden = true, 3500); });
+  document.addEventListener('scroll', () => t.hidden = true, { passive: true });
+}
+
+// Sprungleiste oben auf Seite 2
+const ABSCHNITTE = [['g-stand', '🎯 Stand'], ['g-zeit', '⏳ Zeit'], ['g-3d', '🧊 3D'], ['g-tempo', '🏁 Tempo'], ['g-woche', '📆 Woche'], ['g-heute', '✅ Heute'], ['g-bereiche', '🗂️ Bereiche'], ['g-verlauf', '📈 Verlauf'], ['g-jahr', '🎆 Jahr']];
+function sprungleiste() {
+  return `<nav class="sprung" aria-label="Abschnitte">${ABSCHNITTE.map(([id, n]) => `<button type="button" data-ziel="${id}">${n}</button>`).join('')}</nav>`;
+}
+function sprungBinden(wurzel) {
+  wurzel.querySelectorAll('.sprung button').forEach(b => b.onclick = () => document.getElementById(b.dataset.ziel)?.scrollIntoView({ behavior: ruhig.matches ? 'auto' : 'smooth', block: 'start' }));
+  const knoepfe = Object.fromEntries([...wurzel.querySelectorAll('.sprung button')].map(b => [b.dataset.ziel, b]));
+  window._beob?.disconnect();
+  window._beob = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) Object.values(knoepfe).forEach(b => b.classList.toggle('an', b === knoepfe[e.target.id])); }), { rootMargin: '-45% 0px -50% 0px' });
+  ABSCHNITTE.forEach(([id]) => { const s = document.getElementById(id); if (s) window._beob.observe(s); });
 }
 
 // 3) Tempo: liegst du vor oder hinter der Zeit?
@@ -730,37 +850,6 @@ function tempo(k, zeit) {
   }).join('') + '<p class="klein leise mitte">Weiße Nadel = erledigte Tasks der Woche · goldene Linie = wie viel der Woche schon vorbei ist</p>';
 }
 
-// 4) Diese Woche Tag für Tag
-function tagFuerTag() {
-  const w = woTasks(), j = iso(new Date()), mo = new Date(); mo.setHours(12, 0, 0, 0); mo.setDate(mo.getDate() - (mo.getDay() + 6) % 7);
-  const tage = [...Array(7)].map((_, i) => { const d = new Date(mo); d.setDate(d.getDate() + i); return iso(d); });
-  const spalten = tage.map(d => ({ d, n: TAGE[alsDatum(d).getDay()], l: w.filter(t => t.d === d) })), ohne = w.filter(t => !t.d || t.d < tage[0] || t.d > tage[6]);
-  const max = Math.max(1, ...spalten.map(s => s.l.length));
-  const ohneTeile = KAT.flatMap(c => { const l = ohne.filter(t => (c.k === 'dienst') === !!t.dienst), ok = l.filter(t => t.ok).length; return [[c, 'ok', ok], [c, 'offen', l.length - ok]]; }).filter(x => x[2]);
-  return `<div class="tft">${spalten.map(s => {
-    const teile = KAT.flatMap(c => { const l = s.l.filter(t => (c.k === 'dienst') === !!t.dienst), ok = l.filter(t => t.ok).length; return [[c, 'ok', ok], [c, 'offen', l.length - ok]]; }).filter(x => x[2]);
-    return `<div class="tftspalte ${s.d === j ? 'heute' : ''}"><div class="tftsaeule">${teile.map(([c, a, n]) => `<span class="${a}" style="--f:${FARBEN[c.k]}" data-sh="${100 * n / max}%" title="${s.n}: ${c.n} ${a === 'ok' ? 'erledigt' : 'offen'} ${n}"></span>`).join('')}</div>
-      <div class="tftzahl">${s.l.filter(t => t.ok).length}/${s.l.length}</div><div class="tftname">${s.n}${s.d ? `<small>${alsDatum(s.d).getDate()}.</small>` : ''}</div></div>`;
-  }).join('')}</div>
-  ${ohne.length ? `<div class="ohnetag"><div class="klein"><b>Ohne festen Tag</b> (Woche, Monatsziele, Überfälliges): ${ohne.filter(t => t.ok).length} von ${ohne.length} erledigt</div>
-    <div class="querbalken">${ohneTeile.map(([c, a, n]) => `<span class="${a}" style="--f:${FARBEN[c.k]}" data-w="${100 * n / ohne.length}%" title="${c.n} ${a === 'ok' ? 'erledigt' : 'offen'}: ${n}">${n >= 3 ? n : ''}</span>`).join('')}</div></div>` : ''}
-  <div class="legende-g"><span><i class="voll" style="--f:${FARBEN.dienst}"></i>💼 erledigt</span><span><i class="hohl" style="--f:${FARBEN.dienst}"></i>💼 offen</span><span><i class="voll" style="--f:${FARBEN.privat}"></i>🏡 erledigt</span><span><i class="hohl" style="--f:${FARBEN.privat}"></i>🏡 offen</span></div>`;
-}
-
-// 5) Goals nach Bereich
-let grafikEbene = 'woche';
-function bereichKacheln() {
-  const z = D.ziele?.[grafikEbene]; if (!z) return '<div class="leer">Keine Goals.</div>';
-  const g = {}; [...z.dienst, ...z.privat].filter(x => x.id !== 'vorb' || true).forEach(x => (g[x.bereich] = g[x.bereich] || []).push(x));
-  const namen = Object.fromEntries(bereiche().map(b => [b.b, b.name]));
-  return Object.entries(g).sort((a, b) => DIENST_B.includes(b[0]) - DIENST_B.includes(a[0]) || schnitt(b[1]) - schnitt(a[1])).map(([b, l], i) => {
-    const p = schnitt(l), f = DIENST_B.includes(b) ? FARBEN.dienst : FARBEN.privat, ok = l.filter(x => x.ok || x.p >= 100).length;
-    return `<div class="bkachel" style="--f:${f};animation-delay:${i * 60}ms" title="${l.map(x => `${x.p} % ${x.titel}`).join('\n')}">
-      ${ringG(p, f, 74, 8, `<text x="37" y="37" dy=".1em" text-anchor="middle" class="bicon">${B_ICON[b] || '•'}</text>`)}
-      <div><div class="bname">${esc(namen[b] || b)}</div><div class="bp"><span data-zahl="${p}">0</span> %</div><div class="klein leise">${ok} von ${zahl(l.length, 'Goal', 'Goals')} erreicht</div></div></div>`;
-  }).join('');
-}
-
 // 6) Verlauf: Goals der letzten 8 Wochen und Monate des Jahres
 function verlaufLinien() {
   const l = (D.verlauf?.wochen || []); if (l.length < 2) return '<div class="leer">Noch zu wenig Verlauf.</div>';
@@ -772,13 +861,13 @@ function verlaufLinien() {
     ${[0, 50, 100].map(p => `<line x1="${L}" x2="${W - R}" y1="${y(p)}" y2="${y(p)}" class="gitter"/><text x="${L - 8}" y="${y(p)}" dy=".32em" text-anchor="end" class="achse">${p} %</text>`).join('')}
     ${l.map((w, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="achse ${i === l.length - 1 ? 'jetzt' : ''}">${w.name}</text>`).join('')}
     ${KAT.map(c => `<path class="zeichnen" pathLength="100" style="--bis:0" d="${linie(c.k)}" stroke="${FARBEN[c.k]}" stroke-width="2.5" fill="none" stroke-linejoin="round"/>`).join('')}
-    ${KAT.map(c => l.map((w, i) => !w.n ? '' : `<g class="punkt-hover"><circle cx="${x(i)}" cy="${y(w[c.k])}" r="14" fill="transparent"/><circle cx="${x(i)}" cy="${y(w[c.k])}" r="4.5" fill="${FARBEN[c.k]}" stroke="var(--karte)" stroke-width="2"/><title>${w.name} · ${c.n}: ${w[c.k]} % (${zahl(w.n, 'Goal', 'Goals')} insgesamt)</title></g>`).join('')).join('')}
+    ${KAT.map(c => l.map((w, i) => !w.n ? '' : `<g class="punkt-hover" data-tip="${w.name} · ${c.i} ${c.n}: ${w[c.k]} %"><circle cx="${x(i)}" cy="${y(w[c.k])}" r="14" fill="transparent"/><circle cx="${x(i)}" cy="${y(w[c.k])}" r="4.5" fill="${FARBEN[c.k]}" stroke="var(--karte)" stroke-width="2"/><title>${w.name} · ${c.n}: ${w[c.k]} % (${zahl(w.n, 'Goal', 'Goals')} insgesamt)</title></g>`).join('')).join('')}
     ${KAT.map(c => `<text x="${W - R + 10}" y="${ly[c.k]}" dy=".32em" class="endlabel">${c.i} ${letzte[c.k]} %</text>`).join('')}
   </svg>`;
 }
 function monateBalken() {
   const l = D.verlauf?.monate || []; if (!l.length) return '';
-  return `<div class="monate">${l.map(m => `<div class="monat ${m.n ? '' : 'leer'}" title="${m.name}: ${m.n ? `💼 ${m.dienst} % · 🏡 ${m.privat} %` : 'keine Goals'}">
+  return `<div class="monate">${l.map(m => `<div class="monat ${m.n ? '' : 'leer'}" data-tip="${m.name}: ${m.n ? `💼 ${m.dienst} % · 🏡 ${m.privat} %` : 'keine Goals'}">
     <div class="mbalken">${KAT.map(c => `<span style="--f:${FARBEN[c.k]}" data-sh="${m.n ? Math.max(2, m[c.k]) : 0}%"></span>`).join('')}</div><div class="mname">${m.name}</div></div>`).join('')}</div>`;
 }
 
@@ -787,7 +876,7 @@ function jahrPunkte() {
   const j = new Date(), jahr = j.getFullYear(), kw = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7); };
   const jetzt = kw(j), n = kw(new Date(jahr, 11, 28)), werte = Object.fromEntries((D.verlauf?.wochen || []).filter(w => w.n).map(w => [+w.p.slice(-2), w]));
   return `<div class="jahrpunkte">${[...Array(n)].map((_, i) => { const w = i + 1, v = werte[w];
-    return `<span class="wp ${w < jetzt ? 'vorbei' : w === jetzt ? 'jetzt' : ''} ${v ? 'mitwert' : ''}" style="animation-delay:${i * 12}ms;${v ? `--d:${v.dienst};--p:${v.privat}` : ''}" title="KW ${w}${v ? ` · 💼 ${v.dienst} % · 🏡 ${v.privat} %` : w < jetzt ? ' · vorbei' : w === jetzt ? ' · diese Woche' : ''}">${w === jetzt ? '●' : ''}</span>`; }).join('')}</div>
+    return `<span class="wp ${w < jetzt ? 'vorbei' : w === jetzt ? 'jetzt' : ''} ${v ? 'mitwert' : ''}" style="animation-delay:${i * 12}ms;${v ? `--d:${v.dienst};--p:${v.privat}` : ''}" data-tip="KW ${w}${v ? ` · 💼 ${v.dienst} % · 🏡 ${v.privat} %` : w < jetzt ? ' · vorbei' : w === jetzt ? ' · diese Woche' : ''}">${w === jetzt ? '●' : ''}</span>`; }).join('')}</div>
     <p class="klein leise">KW ${jetzt} von ${n} · ${n - jetzt} Wochen bleiben ${jahr}. Wochen mit Goals zeigen links 💼 und rechts 🏡 (je heller, desto mehr erreicht).</p>`;
 }
 
@@ -802,27 +891,29 @@ function heuteListe() {
 function grafikZeichnen() {
   const k = kennzahlen(), zeit = zeitFortschritt(), el = $('#grafikinhalt');
   const alleG = D.ziele?.woche ? [...D.ziele.woche.dienst, ...D.ziele.woche.privat] : [];
-  el.innerHTML = `
-  <section class="gkarte breit2 held">
+  const kopf = (id, t, extra = '') => `<h2>${t}${extra}</h2>`;
+  el.innerHTML = sprungleiste() + `<div class="grafikraster">
+  <section id="g-stand" class="gkarte breit2 held">
     <div class="heldtext"><h2>Wo stehe ich gerade?</h2><p class="leise">${esc(new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))} · ${esc(D.ziele?.woche?.name || '')}</p></div>
-    <div class="heldzahlen">${KAT.map(c => `<div class="heldkat" style="--f:${FARBEN[c.k]}">${ringG(k[c.k].woche.p, FARBEN[c.k], 132, 14, `<text x="66" y="62" text-anchor="middle" class="gzahl"><tspan data-zahl="${k[c.k].woche.p}">0</tspan>%</text><text x="66" y="86" text-anchor="middle" class="gklein">Tasks Woche</text>`)}
-      <div><div class="heldname">${c.i} ${c.n}</div><div><b data-zahl="${k[c.k].woche.ok}">0</b> erledigt · <b>${k[c.k].woche.offen}</b> offen</div><div class="klein leise">heute ${k[c.k].heute.ok} von ${k[c.k].heute.n}${k[c.k].spaet ? ` · <span class="rot">${k[c.k].spaet} überfällig</span>` : ''}</div><div class="klein leise">Goals Woche ${k[c.k].gw} % · Monat ${k[c.k].gm} %</div></div></div>`).join('')}
-      <div class="heldkat" style="--f:var(--gold)">${ringG(schnitt(alleG), 'var(--gold)', 132, 14, `<text x="66" y="62" text-anchor="middle" class="gzahl"><tspan data-zahl="${schnitt(alleG)}">0</tspan>%</text><text x="66" y="86" text-anchor="middle" class="gklein">Goals Woche</text>`)}
-      <div><div class="heldname">🎯 Gesamt</div><div><b>${alleG.filter(g => g.ok || g.p >= 100).length}</b> von ${alleG.length} Goals erreicht</div></div></div>
+    <div class="heldzahlen">${KAT.map(c => `<button type="button" class="heldkat kipp" style="--f:${FARBEN[c.k]}" data-ziel-seite="1" title="Zu den Tasks auf Seite 1">${ringG(k[c.k].woche.p, FARBEN[c.k], 132, 14, `<text x="66" y="62" text-anchor="middle" class="gzahl"><tspan data-zahl="${k[c.k].woche.p}">0</tspan>%</text><text x="66" y="86" text-anchor="middle" class="gklein">Tasks Woche</text>`)}
+      <div><div class="heldname">${c.i} ${c.n}</div><div><b data-zahl="${k[c.k].woche.ok}">0</b> erledigt · <b>${k[c.k].woche.offen}</b> offen</div><div class="klein leise">heute ${k[c.k].heute.ok} von ${k[c.k].heute.n}${k[c.k].spaet ? ` · <span class="rot">${k[c.k].spaet} überfällig</span>` : ''}</div><div class="klein leise">Goals Woche ${k[c.k].gw} % · Monat ${k[c.k].gm} %</div><div class="weiter">zu den Tasks →</div></div></button>`).join('')}
+      <button type="button" class="heldkat kipp" style="--f:var(--gold)" data-ziel-seite="1" title="Zu den Goals auf Seite 1">${ringG(schnitt(alleG), 'var(--gold)', 132, 14, `<text x="66" y="62" text-anchor="middle" class="gzahl"><tspan data-zahl="${schnitt(alleG)}">0</tspan>%</text><text x="66" y="86" text-anchor="middle" class="gklein">Goals Woche</text>`)}
+      <div><div class="heldname">🎯 Gesamt</div><div><b>${alleG.filter(g => g.ok || g.p >= 100).length}</b> von ${alleG.length} Goals erreicht</div><div class="weiter">zu den Goals →</div></div></button>
     </div>
   </section>
-  <section class="gkarte breit2"><h2>⏳ Wie viel Zeit ist schon vorbei?</h2><div class="zeitringe">${zeit.map(z => `<div class="zeitring">${ringG(z.p, 'var(--gold)', 104, 10, `<text x="52" y="46" text-anchor="middle" class="zicon">${z.i}</text><text x="52" y="70" text-anchor="middle" class="gzahl klein2"><tspan data-zahl="${z.p}">0</tspan>%</text>`)}
-    <div class="zname">${z.n}</div><div class="klein"><b>${z.p} %</b> vorbei · <b>${100 - z.p} %</b> offen</div><div class="klein leise">${z.rest}</div><div class="klein leise">${esc(z.info)}</div></div>`).join('')}</div></section>
-  <section class="gkarte"><h2>🧊 Beruflich und Privat in 3D</h2>${saeulen3d(k)}</section>
-  <section class="gkarte"><h2>🏁 Tempo dieser Woche</h2><div class="tachos">${tempo(k, zeit)}</div></section>
-  <section class="gkarte"><h2>📆 Diese Woche Tag für Tag</h2>${tagFuerTag()}</section>
-  <section class="gkarte"><h2>✅ Heute</h2>${heuteListe()}</section>
-  <section class="gkarte breit2"><h2>🎯 Goals nach Bereich <span class="reiter" id="grafikreiter"><button data-e="woche" class="${grafikEbene === 'woche' ? 'an' : ''}">Woche</button><button data-e="monat" class="${grafikEbene === 'monat' ? 'an' : ''}">Monat</button></span></h2><div class="bkacheln">${bereichKacheln()}</div></section>
-  <section class="gkarte"><h2>📈 Goals der letzten 8 Wochen</h2>${verlaufLinien()}<div class="legende-g"><span><i class="voll" style="--f:${FARBEN.dienst}"></i>💼 Beruflich</span><span><i class="voll" style="--f:${FARBEN.privat}"></i>🏡 Privat</span></div></section>
-  <section class="gkarte"><h2>🗓️ Goals Monat für Monat ${new Date().getFullYear()}</h2>${monateBalken()}<div class="legende-g"><span><i class="voll" style="--f:${FARBEN.dienst}"></i>💼 Beruflich</span><span><i class="voll" style="--f:${FARBEN.privat}"></i>🏡 Privat</span></div>
-    <h3>🎆 Das Jahr in Wochen</h3>${jahrPunkte()}</section>`;
-  $$('#grafikreiter button').forEach(b => b.onclick = () => { grafikEbene = b.dataset.e; grafikZeichnen(); });
-  drehenBinden(); anwachsen(el); hochzaehlen(el);
+  <section id="g-zeit" class="gkarte breit2">${kopf('g-zeit', '⏳ Wie viel Zeit ist schon vorbei?')}<div class="zeitringe">${zeit.map(z => `<div class="zeitring kipp" data-tip="${z.n}: ${z.p} % vorbei, ${100 - z.p} % noch offen · ${z.rest}">${ringG(z.p, 'var(--gold)', 104, 10, `<text x="52" y="46" text-anchor="middle" class="zicon">${z.i}</text><text x="52" y="70" text-anchor="middle" class="gzahl klein2"><tspan data-zahl="${z.p}">0</tspan>%</text>`)}
+    <div class="zname">${z.n}</div><div class="zbalken"><i data-w="${z.p}%"></i></div><div class="klein"><b>${z.p} %</b> vorbei · <b>${100 - z.p} %</b> offen</div><div class="klein leise">${z.rest}</div><div class="klein leise">${esc(z.info)}</div></div>`).join('')}</div></section>
+  <section id="g-3d" class="gkarte">${kopf('g-3d', '🧊 Beruflich und Privat in 3D')}${saeulen3d(k)}</section>
+  <section id="g-tempo" class="gkarte">${kopf('g-tempo', '🏁 Tempo dieser Woche')}<div class="tachos">${tempo(k, zeit)}</div></section>
+  <section id="g-woche" class="gkarte breit2">${kopf('g-woche', '📆 Diese Woche als 3D-Türme')}${wocheTuerme()}</section>
+  <section id="g-heute" class="gkarte">${kopf('g-heute', '✅ Heute')}${heuteListe()}</section>
+  <section id="g-bereiche" class="gkarte">${kopf('g-bereiche', '🗂️ Goals nach Bereich', ` <span class="reiter" id="grafikreiter"><button data-e="woche" class="${grafikEbene === 'woche' ? 'an' : ''}">Woche</button><button data-e="monat" class="${grafikEbene === 'monat' ? 'an' : ''}">Monat</button></span>`)}<p class="klein leise">Karte antippen zum Umdrehen: hinten stehen die einzelnen Goals.</p><div class="bkacheln">${bereichKacheln()}</div></section>
+  <section id="g-verlauf" class="gkarte">${kopf('g-verlauf', '📈 Goals der letzten 8 Wochen')}${verlaufLinien()}<div class="legende-g"><span><i class="voll" style="--f:${FARBEN.dienst}"></i>💼 Beruflich</span><span><i class="voll" style="--f:${FARBEN.privat}"></i>🏡 Privat</span></div></section>
+  <section id="g-jahr" class="gkarte">${kopf('g-jahr', `🗓️ Goals Monat für Monat ${new Date().getFullYear()}`)}${monateBalken()}<div class="legende-g"><span><i class="voll" style="--f:${FARBEN.dienst}"></i>💼 Beruflich</span><span><i class="voll" style="--f:${FARBEN.privat}"></i>🏡 Privat</span></div>
+    <h3>🎆 Das Jahr in Wochen</h3>${jahrPunkte()}</section></div>`;
+  $$('#grafikreiter button').forEach(b => b.onclick = () => { grafikEbene = b.dataset.e; const alt = scrollY; grafikZeichnen(); scrollTo(0, alt); });
+  el.querySelectorAll('[data-ziel-seite]').forEach(b => b.onclick = () => { seiteZeigen(1, true); ($(b.title.includes('Goals') ? '#ziele' : '#tasks')).closest('.karte').scrollIntoView({ block: 'start' }); });
+  buehnenBinden(el); kartenBinden(el); kippenBinden(el); tippBinden(); sprungBinden(el); anwachsen(el); hochzaehlen(el);
 }
 
 // ---------- alles zeichnen ----------
