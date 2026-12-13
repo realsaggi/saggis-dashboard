@@ -690,7 +690,7 @@ function kennzahlen() {
 let dreh = LS.get('dreh', { x: 58, z: -34 });
 function saeulen3d(k) {
   const spalten = [['heute', 'Tasks heute'], ['woche', 'Tasks Woche'], ['gw', 'Goals Woche'], ['gm', 'Goals Monat']];
-  const H = 150;
+  const H = 118;
   const quader = (cls, h, titel) => `<div class="quader ${cls}" data-hoehe="${h}px" style="--h:0px" title="${esc(titel)}">${['oben', 'n', 's', 'o', 'w'].map(f => `<i class="f ${f}"></i>`).join('')}</div>`;
   let html = '';
   KAT.forEach((c, r) => spalten.forEach(([s, n], i) => {
@@ -700,7 +700,7 @@ function saeulen3d(k) {
       ${quader('glas', H, txt)}${quader('voll', Math.max(2, H * v / 100), txt)}</div>`;
   }));
   const boden = spalten.map(([, n], i) => `<span class="bodentext" style="left:${i * 84 + 6}px;top:206px">${n}</span>`).join('')
-    + KAT.map((c, r) => `<span class="bodentext reihe" style="left:-92px;top:${r * 96 + 36}px">${c.i} ${c.n}</span>`).join('');
+    + KAT.map((c, r) => `<span class="bodentext reihe" style="left:362px;top:${r * 96 + 36}px">${c.i} ${c.n}</span>`).join('');
   const tabelle = `<table class="werte"><thead><tr><th></th>${spalten.map(([, n]) => `<th>${n}</th>`).join('')}</tr></thead><tbody>${KAT.map(c => `<tr><th><span class="punkt-f" style="background:${FARBEN[c.k]}"></span>${c.i} ${c.n}</th>${spalten.map(([s]) => { const x = k[c.k][s]; return `<td><b>${typeof x === 'object' ? x.p : x} %</b>${typeof x === 'object' ? `<small>${x.ok}/${x.n}</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
   return `<div class="szene" id="szene"><div class="buehne" id="buehne" style="--rx:${dreh.x}deg;--rz:${dreh.z}deg">${boden}${html}</div></div>
     <p class="klein leise mitte">Höhe = Prozent erledigt · durchsichtig = 100 % · mit der Maus oder dem Finger drehen</p>${tabelle}`;
@@ -734,13 +734,16 @@ function tempo(k, zeit) {
 function tagFuerTag() {
   const w = woTasks(), j = iso(new Date()), mo = new Date(); mo.setHours(12, 0, 0, 0); mo.setDate(mo.getDate() - (mo.getDay() + 6) % 7);
   const tage = [...Array(7)].map((_, i) => { const d = new Date(mo); d.setDate(d.getDate() + i); return iso(d); });
-  const spalten = [...tage.map(d => ({ d, n: TAGE[alsDatum(d).getDay()], l: w.filter(t => t.d === d) })), { d: '', n: 'ohne Tag', l: w.filter(t => !t.d || t.d < tage[0] || t.d > tage[6]) }];
+  const spalten = tage.map(d => ({ d, n: TAGE[alsDatum(d).getDay()], l: w.filter(t => t.d === d) })), ohne = w.filter(t => !t.d || t.d < tage[0] || t.d > tage[6]);
   const max = Math.max(1, ...spalten.map(s => s.l.length));
+  const ohneTeile = KAT.flatMap(c => { const l = ohne.filter(t => (c.k === 'dienst') === !!t.dienst), ok = l.filter(t => t.ok).length; return [[c, 'ok', ok], [c, 'offen', l.length - ok]]; }).filter(x => x[2]);
   return `<div class="tft">${spalten.map(s => {
     const teile = KAT.flatMap(c => { const l = s.l.filter(t => (c.k === 'dienst') === !!t.dienst), ok = l.filter(t => t.ok).length; return [[c, 'ok', ok], [c, 'offen', l.length - ok]]; }).filter(x => x[2]);
     return `<div class="tftspalte ${s.d === j ? 'heute' : ''}"><div class="tftsaeule">${teile.map(([c, a, n]) => `<span class="${a}" style="--f:${FARBEN[c.k]}" data-sh="${100 * n / max}%" title="${s.n}: ${c.n} ${a === 'ok' ? 'erledigt' : 'offen'} ${n}"></span>`).join('')}</div>
       <div class="tftzahl">${s.l.filter(t => t.ok).length}/${s.l.length}</div><div class="tftname">${s.n}${s.d ? `<small>${alsDatum(s.d).getDate()}.</small>` : ''}</div></div>`;
   }).join('')}</div>
+  ${ohne.length ? `<div class="ohnetag"><div class="klein"><b>Ohne festen Tag</b> (Woche, Monatsziele, Überfälliges): ${ohne.filter(t => t.ok).length} von ${ohne.length} erledigt</div>
+    <div class="querbalken">${ohneTeile.map(([c, a, n]) => `<span class="${a}" style="--f:${FARBEN[c.k]}" data-w="${100 * n / ohne.length}%" title="${c.n} ${a === 'ok' ? 'erledigt' : 'offen'}: ${n}">${n >= 3 ? n : ''}</span>`).join('')}</div></div>` : ''}
   <div class="legende-g"><span><i class="voll" style="--f:${FARBEN.dienst}"></i>💼 erledigt</span><span><i class="hohl" style="--f:${FARBEN.dienst}"></i>💼 offen</span><span><i class="voll" style="--f:${FARBEN.privat}"></i>🏡 erledigt</span><span><i class="hohl" style="--f:${FARBEN.privat}"></i>🏡 offen</span></div>`;
 }
 
@@ -762,14 +765,14 @@ function bereichKacheln() {
 function verlaufLinien() {
   const l = (D.verlauf?.wochen || []); if (l.length < 2) return '<div class="leer">Noch zu wenig Verlauf.</div>';
   const W = 640, H = 230, L = 40, R = 90, O = 14, U = 30, x = i => L + i * (W - L - R) / (l.length - 1), y = p => O + (H - O - U) * (1 - p / 100);
-  const linie = k => l.map((w, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(w[k]).toFixed(1)}`).join(' ');
+  const linie = k => l.map((w, i) => w.n ? `${i && l[i - 1].n ? 'L' : 'M'}${x(i).toFixed(1)} ${y(w[k]).toFixed(1)}` : '').join(' ');   // Wochen ohne Goals = Lücke
   const letzte = l[l.length - 1];
   let ly = { dienst: y(letzte.dienst), privat: y(letzte.privat) }; if (Math.abs(ly.dienst - ly.privat) < 18) { const m = (ly.dienst + ly.privat) / 2, o = ly.dienst <= ly.privat ? -1 : 1; ly = { dienst: m + o * 9, privat: m - o * 9 }; }
   return `<svg viewBox="0 0 ${W} ${H}" class="verlauf" role="img" aria-label="Goals der letzten 8 Wochen in Prozent">
     ${[0, 50, 100].map(p => `<line x1="${L}" x2="${W - R}" y1="${y(p)}" y2="${y(p)}" class="gitter"/><text x="${L - 8}" y="${y(p)}" dy=".32em" text-anchor="end" class="achse">${p} %</text>`).join('')}
     ${l.map((w, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="achse ${i === l.length - 1 ? 'jetzt' : ''}">${w.name}</text>`).join('')}
     ${KAT.map(c => `<path class="zeichnen" pathLength="100" style="--bis:0" d="${linie(c.k)}" stroke="${FARBEN[c.k]}" stroke-width="2.5" fill="none" stroke-linejoin="round"/>`).join('')}
-    ${KAT.map(c => l.map((w, i) => `<g class="punkt-hover"><circle cx="${x(i)}" cy="${y(w[c.k])}" r="14" fill="transparent"/><circle cx="${x(i)}" cy="${y(w[c.k])}" r="4.5" fill="${FARBEN[c.k]}" stroke="var(--karte)" stroke-width="2"/><title>${w.name} · ${c.n}: ${w[c.k]} %${w.n ? '' : ' (keine Goals)'}</title></g>`).join('')).join('')}
+    ${KAT.map(c => l.map((w, i) => !w.n ? '' : `<g class="punkt-hover"><circle cx="${x(i)}" cy="${y(w[c.k])}" r="14" fill="transparent"/><circle cx="${x(i)}" cy="${y(w[c.k])}" r="4.5" fill="${FARBEN[c.k]}" stroke="var(--karte)" stroke-width="2"/><title>${w.name} · ${c.n}: ${w[c.k]} % (${zahl(w.n, 'Goal', 'Goals')} insgesamt)</title></g>`).join('')).join('')}
     ${KAT.map(c => `<text x="${W - R + 10}" y="${ly[c.k]}" dy=".32em" class="endlabel">${c.i} ${letzte[c.k]} %</text>`).join('')}
   </svg>`;
 }
