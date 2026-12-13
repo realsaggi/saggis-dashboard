@@ -17,6 +17,8 @@ def zugang():
 
 
 class Empfang(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'      # Verbindung offen halten; OwnTracks (OkHttp) nutzt sie erneut, sonst „unexpected end of stream“
+    timeout = 120
     def log_message(self, f, *a): print(self.client_address[0], f % a, flush=True)   # landet im Journal: journalctl -u saggis-standort
 
     def antwort(self, code, text='[]'):
