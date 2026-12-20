@@ -51,6 +51,9 @@ def post(p, d):
         i = K.eintrag(d['d'], d['von'], d['bis'], d['kat'], d.get('notiz', ''))
         if d.get('alt'): K.db().execute('DELETE FROM eintrag WHERE id=?', (int(d['alt']),)); K.geaendert()
         return {'id': i}
+    if p == '/zeile':          # „Dein Tag“: Zeile ändern, mit Goal wird daraus eine erledigte Task
+        r = T.zeile(d.get('d'), d.get('von'), d.get('bis'), d.get('kat'), d.get('titel'), d.get('ziel'), d.get('alt_von'), d.get('alt_bis')); nachbauen(); return r
+    if p == '/zeile_weg': T.zeile_weg(d.get('d'), d.get('von'), d.get('bis')); nachbauen(); return {}
     if p == '/eintrag_weg': K.db().execute('DELETE FROM eintrag WHERE id=?', (int(d['id']),)); K.geaendert(); return {}
     if p == '/task': r = T.neu(d.get('titel'), d.get('ziel'), d.get('d'), d.get('von'), d.get('bis'), False, False); nachbauen(); return r
     if p == '/haken': nachbauen(60); return {'text': T.haken(d['key'], bool(d.get('ok')))}
@@ -107,6 +110,8 @@ def get(p, q):
     if p == '/tag':
         r = K.tag(K.datum(q.get('d') or date.today().isoformat()))
         return {'summe': r['summe'], 'bloecke': r['bloecke']}
+    if p == '/ablauf': d = K.datum(q.get('d') or date.today().isoformat()); return {'d': d.isoformat(), 'zeilen': DD.zeilen(d)}
+    if p == '/vorschlag': return T.vorschlag(q.get('t'), q.get('d') or '')
     raise K.Fehler('Unbekannt')
 
 

@@ -46,6 +46,17 @@
   <div id="meldung" class="meldung" hidden></div>
 
   <main class="raster">
+    <!-- ganz oben: Dein Tag von 0 bis 24 Uhr, Kategorien klickbar, jede Zeile änderbar (wie in Saggis Time) -->
+    <section class="karte tagkarte">
+      <h2>🕒 Dein Tag
+        <span class="reiter tagwahl" id="tagwahl"><button data-t="-1" title="Tag zurück">‹</button><b id="tagname"></b><button data-t="1" title="Tag weiter">›</button><button data-t="0">Heute</button></span>
+        <span id="tagstatus" class="klein leise kleinschrift"></span>
+      </h2>
+      <div id="tagchips" class="tagchips"></div>
+      <div class="tagleiste-rahmen"><div id="tagleiste" class="tagleiste"></div><div class="tagachse"><span style="left:0.0000%">0</span><span style="left:8.3333%">2</span><span style="left:16.6667%">4</span><span style="left:25.0000%">6</span><span style="left:33.3333%">8</span><span style="left:41.6667%">10</span><span style="left:50.0000%">12</span><span style="left:58.3333%">14</span><span style="left:66.6667%">16</span><span style="left:75.0000%">18</span><span style="left:83.3333%">20</span><span style="left:91.6667%">22</span><span style="left:100.0000%">24</span></div></div>
+      <div id="tagtabelle" class="tagtabelle"></div>
+    </section>
+
     <!-- ganz oben: Wofür geht meine Zeit drauf? (aufklappbar: links Beruflich, Mitte Goals, rechts Privat) -->
     <section class="karte zeitkarte">
       <h2>⏱ Wofür geht meine Zeit drauf?

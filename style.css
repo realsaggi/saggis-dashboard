@@ -504,3 +504,34 @@ button.heldkat:hover { border-color: var(--f); background: #0f1218cc; }
 @media (max-width: 720px) { .heutekarte { grid-template-columns: 1fr; } .gneu { grid-template-columns: 1fr 1fr; } .gneu input[name=titel] { grid-column: 1 / -1; } }
 .zeitdetail { overflow-x: clip; overflow-y: visible; padding: 2px; }
 .zeitkarte, .heutekarte-rahmen { min-width: 0; }
+
+/* ---------- Dein Tag (seit 20.12.2026): ganz oben, 0–24 Uhr, wie in Saggis Time ---------- */
+.tagkarte { grid-column: 1 / -1; order: -3; }
+.tagkarte h2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tagwahl { display: inline-flex; align-items: center; gap: 4px; } .tagwahl b { min-width: 92px; text-align: center; font-size: 15px; text-transform: none; letter-spacing: 0; }
+.tagchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 10px; }
+.taggruppe { font-size: 13px; padding: 4px 10px; border-left: 3px solid var(--f); color: var(--leise); } .taggruppe b { color: var(--text); }
+.tagchip { display: inline-flex; gap: 7px; align-items: center; padding: 4px 11px; border-radius: 999px; font-size: 13px; }
+.tagchip i { width: 10px; height: 10px; border-radius: 50%; background: var(--f); } .tagchip.an { border-color: var(--f); background: color-mix(in srgb, var(--f) 26%, var(--karte)); }
+.tagleiste-rahmen { margin-bottom: 8px; }
+.tagleiste { position: relative; height: 44px; background: var(--bg2); border-radius: 9px; overflow: hidden; }
+.tagleiste button { position: absolute; top: 0; height: 100%; padding: 0; border: 0; border-radius: 0; min-width: 1px; border-right: 1px solid var(--karte); }
+.tagleiste button:hover { filter: brightness(1.2); } .tagleiste .plan { opacity: .35; } .tagleiste .blass { opacity: .15; }
+.tagjetzt { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--gold); box-shadow: 0 0 10px var(--gold); pointer-events: none; }
+.tagachse { position: relative; height: 16px; font-size: 11px; color: var(--leise); } .tagachse span { position: absolute; transform: translateX(-50%); } .tagachse span:first-child { transform: none; } .tagachse span:last-child { transform: translateX(-100%); }
+.tagtabelle { max-height: 70vh; overflow: auto; }
+.tz-kopf, .tz { display: grid; grid-template-columns: minmax(0, 1fr) 200px 70px 220px 60px; gap: 6px 8px; align-items: start; padding: 7px 4px 7px 12px; border-top: 1px solid var(--linie); border-left: 4px solid var(--f, transparent); }
+.tz-kopf { position: sticky; top: 0; z-index: 3; background: var(--karte); font-size: 12px; font-weight: 600; color: var(--leise); border-top: 0; }
+.tz input, .tz select { padding: 6px 8px; border-color: transparent; } .tz input:hover, .tz select:hover, .tz input:focus, .tz select:focus { border-color: var(--linie); }
+.tz-was input[name=titel] { font-weight: 600; } .tz-was input::placeholder { font-weight: 400; color: var(--gold); }
+.tz-unter { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; margin-top: 3px; }
+.tz-goal { width: auto !important; max-width: 260px; background: none !important; padding: 1px 2px !important; font-size: 13px; color: var(--leise); } .tz-goal.leer { color: var(--gold); }
+.tz-vor { color: var(--gold); } .tz .ok { color: var(--privat); }
+.tz-teile { display: flex; flex-wrap: wrap; gap: 1px 14px; margin-top: 4px; } .tz-teile b { color: var(--text); font-weight: 600; }
+.tz input[name=dauer] { text-align: right; } .tz-zeit { display: flex; gap: 4px; align-items: center; } .tz-knoepfe { display: flex; gap: 2px; }
+.tz.plan { border-left-style: dashed; opacity: .8; } .tz.plan > span { padding: 6px 8px; } .tz.plan .klein { display: block; }
+.tz.geaendert { background: color-mix(in srgb, var(--gold) 9%, var(--karte)); } .tz.wartet { background: color-mix(in srgb, var(--beruflich) 8%, var(--karte)); }
+.tz.blass { opacity: .3; } .tz.blass:focus-within { opacity: 1; }
+.tz.blitz { animation: tzblitz 1.4s ease-out; } @keyframes tzblitz { 0% { background: color-mix(in srgb, var(--gold) 35%, var(--karte)); } 100% { background: transparent; } }
+.tzjetzt { position: relative; height: 0; border-top: 2px solid var(--gold); margin: 2px 0; } .tzjetzt span { position: absolute; right: 0; top: -10px; font-size: 11px; font-weight: 700; background: var(--karte); color: var(--gold); padding: 2px 6px; border-radius: 6px; }
+@media (max-width: 860px) { .tz-kopf { display: none; } .tz { grid-template-columns: 1fr 1fr; } .tz-was, .tz-zeit { grid-column: 1 / -1; } .tagtabelle { max-height: none; } }

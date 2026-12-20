@@ -87,7 +87,7 @@ async function helferPruefen() {
   try { await api('/ping', null, 2500); helferAn = true; } catch { helferAn = false; }
   $('#helferpunkt').classList.toggle('an', helferAn);
   $('#helferpunkt').title = helferAn ? 'Helfer am PC verbunden – Knöpfe und Buchungen gehen direkt nach Saggis Time' : 'Helfer am PC nicht erreichbar – Eingaben werden hier gemerkt und später übertragen';
-  if (helferAn) { await abgleichen(); liveHeute(); }
+  if (helferAn) { await abgleichen(); liveHeute(); if (!tagLive) tagLaden(); }
 }
 function melden(t, fehler) {
   const m = $('#meldung'); m.textContent = t; m.hidden = false; m.classList.toggle('fehler', !!fehler);
@@ -1014,10 +1014,120 @@ function heuteKarteZeichnen() {
   };
 }
 
+// ---------- Dein Tag: 0 bis 24 Uhr wie in Saggis Time, Kategorien klickbar, jede Zeile direkt änderbar ----------
+// Mit PC (Helfer) live aus Saggis Time und sofort gespeichert; unterwegs aus den Daten (heute, gestern), Änderungen werden gemerkt.
+let tagD = null, tagZ = [], tagFilter = null, tagLive = false;
+const dz = m => `${Math.floor(m / 60)}:${zz(Math.round(m) % 60)}`;
+const uhrM = m => `${zz(Math.floor(m / 60))}:${zz(m % 60)}`;
+const endeM = b => b >= 1440 ? '23:59' : uhrM(b), bis24 = b => b === '23:59' ? '24:00' : b, minV = s => s === '23:59' ? 1440 : minVon(s);
+const TQ = { pc: 'am PC', untis: 'aus Untis', eigen: 'deine Angabe', geschaetzt: 'geschätzt', google: 'vom Handy', garmin: 'von Garmin', maps: 'aus deiner Standortaufzeichnung', kalender: 'aus dem Kalender', abwesend: 'nicht am PC, ohne Angabe' };
+function dauerLesen(s) {
+  s = String(s).trim().toLowerCase(); const h = /(h|std\.?|stunden?)$/.test(s); s = s.replace(/\s*(h|std\.?|stunden?|min\.?|minuten|m)$/, '');
+  let m = s.match(/^(\d{1,2}):(\d{1,2})$/); if (m) return +m[1] * 60 + +m[2];
+  m = s.match(/^(\d+)[.,](\d+)$/); if (m) return Math.round(parseFloat(m[1] + '.' + m[2]) * 60);
+  return /^\d+$/.test(s) ? (h ? +s * 60 : +s) : NaN;
+}
+function goalOptionen(z, n) {
+  const gs = (D.tasks && D.tasks.goals) || [], bs = D.bereiche || [];
+  const fremd = z && !gs.some(g => g.id === z) ? `<option value="${z}" selected>${esc(n)}</option>` : '';
+  return `<option value="">Goal: von selbst</option><option value="0"${z === 0 ? ' selected' : ''}>kein Goal</option>${fremd}${bs.filter(b => gs.some(g => g.bereich === b.b)).map(b => `<optgroup label="${esc(b.name)}">${gs.filter(g => g.bereich === b.b).map(g => `<option value="${g.id}"${g.id === z ? ' selected' : ''}>${esc(g.titel)}</option>`).join('')}</optgroup>`).join('')}`;
+}
+async function tagLaden(d) {
+  if (!d && document.querySelector('#tagtabelle form.geaendert')) return;      // nie mitten in einer Eingabe neu zeichnen
+  tagD = d || tagD || iso(new Date()); tagLive = false;
+  if (helferAn) { try { tagZ = (await api('/ablauf?d=' + tagD, null, 8000)).zeilen; tagLive = true; } catch { } }
+  if (!tagLive) tagZ = (D.tag && D.tag[tagD]) || [];
+  tagZeichnen();
+}
+function tagZeichnen() {
+  if (!tagD) tagD = iso(new Date());
+  const heute = iso(new Date()), j = new Date(), jm = j.getHours() * 60 + j.getMinutes();
+  $('#tagname').textContent = tagD === heute ? 'Heute' : alsDatum(tagD).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+  $('#tagstatus').textContent = tagLive ? 'live aus Saggis Time · Änderungen gehen sofort hin' : D.tag && D.tag[tagD] ? `Stand ${new Date(D.stand).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · Änderungen werden gemerkt und übertragen, sobald der PC an ist` : 'Andere Tage gehen, wenn der PC an ist.';
+  // Kategorien mit Zeit: Klick hebt die Zeilen hervor
+  const sum = {}; tagZ.filter(x => !x.plan).forEach(x => sum[x.kat] = (sum[x.kat] || 0) + x.bis - x.von);
+  const gs = {}; Object.entries(sum).forEach(([k, v]) => { const g = gruppeVon(k); gs[g] = (gs[g] || 0) + v; });
+  $('#tagchips').innerHTML = Object.entries(gs).map(([g, v]) => `<span class="taggruppe" style="--f:${FARBE[g]}"><b>${GNAME[g]}</b> ${dz(v)}</span>`).join('') +
+    Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<button class="tagchip${tagFilter === k ? ' an' : ''}" style="--f:${katFarbe(k)}" data-k="${k}"><i></i>${esc(D.kat[k] || k)} <b>${dz(v)}</b></button>`).join('');
+  $$('#tagchips [data-k]').forEach(b => b.onclick = () => { tagFilter = tagFilter === b.dataset.k ? null : b.dataset.k; tagZeichnen(); });
+  // Leiste 0–24 Uhr, Klick springt zur Zeile
+  $('#tagleiste').innerHTML = tagZ.map((x, i) => `<button class="${x.plan ? 'plan' : ''}${tagFilter && tagFilter !== x.kat ? ' blass' : ''}" style="left:${x.von / 14.4}%;width:${(x.bis - x.von) / 14.4}%;background:${katFarbe(x.kat)}" data-i="${i}" title="${uhrM(x.von)}–${endeM(x.bis)} · ${esc(D.kat[x.kat] || x.kat)}\n${esc(x.text)}"></button>`).join('') + (tagD === heute ? `<div class="tagjetzt" style="left:${jm / 14.4}%"></div>` : '');
+  $$('#tagleiste [data-i]').forEach(b => b.onclick = () => { const f = $(`#tagtabelle [data-i="${b.dataset.i}"]`); if (!f) return; f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.classList.remove('blitz'); void f.offsetWidth; f.classList.add('blitz'); f.querySelector('input')?.focus({ preventScroll: true }); });
+  // Tabelle: Was · Kategorie · Dauer · Von–Bis
+  const tl = [...new Set([...tagZ.map(x => x.text).filter(t => t !== 'Nicht am PC'), ...((D.tasks && D.tasks.items) || []).map(x => x.titel), ...((D.tasks && D.tasks.goals) || []).map(g => g.titel)])];
+  let jetzt = tagD !== heute;
+  const z = tagZ.map((x, i) => { let s = ''; if (!jetzt && (x.plan || x.von >= jm)) { jetzt = true; s = `<div class="tzjetzt"><span>jetzt ${hhmm(j)}</span></div>`; } return s + tagZeile(x, i); }).join('');
+  $('#tagtabelle').innerHTML = tagZ.length ? `<div class="tz-kopf"><span>Was</span><span>Kategorie</span><span>Dauer</span><span>Von – Bis</span><span></span></div>${z}<datalist id="tagtitel">${tl.map(t => `<option value="${esc(t)}">`).join('')}</datalist><p class="klein leise">Titel tippen, Kategorie wählen, Dauer oder Uhrzeit ändern – gespeichert wird beim Verlassen der Zeile oder mit Enter. Mit Goal wird daraus eine erledigte Task. ✂ teilt eine Zeile, ↺ nimmt deine Angabe zurück.</p>` : '<div class="leer">Für diesen Tag sind keine Daten da.</div>';
+  $$('#tagtabelle form').forEach(tagBinden);
+}
+function tagZeile(x, i) {
+  const blass = tagFilter && tagFilter !== x.kat ? ' blass' : '';
+  if (x.plan) return `<div class="tz plan${blass}" style="--f:${katFarbe(x.kat)}" data-i="${i}"><span><b>${esc(x.text)}</b><span class="klein leise">${esc(TQ[x.quelle] || '')}, geplant</span></span><span>${esc(D.kat[x.kat] || x.kat)}</span><span class="zahl">${dz(x.bis - x.von)}</span><span class="zahl">${uhrM(x.von)} – ${endeM(x.bis)}</span><span></span></div>`;
+  const leer = x.text === 'Nicht am PC', eigen = x.quelle === 'eigen';
+  return `<form class="tz${eigen ? ' eigen' : ''}${blass}${x.wartet ? ' wartet' : ''}" style="--f:${katFarbe(x.kat)}" data-i="${i}">
+    <div class="tz-was"><input name="titel" list="tagtitel" autocomplete="off" maxlength="200" value="${esc(leer ? '' : x.text)}" placeholder="${leer ? 'Nicht am PC – was hast du gemacht?' : esc(D.kat[x.kat] || '')}">
+      <div class="tz-unter"><select name="ziel" class="tz-goal${x.ziel ? '' : ' leer'}">${goalOptionen(x.ziel, x.goal)}</select><span class="klein leise">${esc(TQ[x.quelle] || '')}</span>${x.task ? '<span class="klein ok">✓ Task erledigt</span>' : ''}${x.wartet ? '<span class="klein">⏳ wartet auf den PC</span>' : ''}<span class="klein tz-vor"></span></div>
+      ${x.teile && x.teile.length ? `<div class="tz-teile klein leise">${x.teile.slice(0, 4).map(([a, m]) => `<span>${esc(a)} <b>${dz(m)}</b></span>`).join('')}</div>` : ''}</div>
+    <select name="kat">${katAuswahl(x.kat)}</select>
+    <input name="dauer" class="zahl" value="${dz(x.bis - x.von)}" autocomplete="off" title="z. B. 45, 1:30 oder 1,5 h">
+    <span class="tz-zeit"><input type="time" name="von" value="${uhrM(x.von)}"><span>–</span><input type="time" name="bis" value="${endeM(x.bis)}"></span>
+    <span class="tz-knoepfe"><button type="button" class="still klein" data-a="teilen" title="Zeile teilen">✂</button>${eigen ? '<button type="button" class="still klein" data-a="zurueck" title="Deine Angabe zurücknehmen">↺</button>' : ''}</span></form>`;
+}
+function tagBinden(f) {
+  const x = () => tagZ[+f.dataset.i], geaendert = () => f.classList.add('geaendert');
+  f.onsubmit = e => { e.preventDefault(); tagSpeichern(f); };
+  f.addEventListener('keydown', e => { if (e.target.tagName !== 'INPUT') return; if (e.key === 'Enter') { e.preventDefault(); e.target.dispatchEvent(new Event('change', { bubbles: true })); tagSpeichern(f); } else if (e.key === 'Escape') { f.classList.remove('geaendert'); tagZeichnen(); } });
+  f.addEventListener('focusout', e => { if (e.relatedTarget && f.contains(e.relatedTarget)) return; setTimeout(() => { if (!f.contains(document.activeElement) && f.classList.contains('geaendert') && !$('#dlg')?.open) tagSpeichern(f); }, 120); });
+  f.titel.oninput = () => { geaendert(); clearTimeout(f._v); f._v = setTimeout(() => tagVorschlag(f), 280); };
+  f.kat.onchange = () => { geaendert(); f.dataset.kt = 1; f.style.setProperty('--f', katFarbe(f.kat.value)); };
+  f.ziel.onchange = () => { geaendert(); f.dataset.gt = 1; f.ziel.classList.toggle('leer', !+f.ziel.value); f.querySelector('.tz-vor').textContent = ''; };
+  f.dauer.oninput = geaendert;
+  f.dauer.onchange = () => { const m = dauerLesen(f.dauer.value), v = minV(f.von.value); if (m > 0) { const b = Math.min(1440, v + m); f.bis.value = endeM(b); f.dauer.value = dz(b - v); } else melden('Dauer bitte so angeben: 45, 1:30 oder 1,5 h', true); };
+  f.von.onchange = f.bis.onchange = () => { geaendert(); const v = minV(f.von.value), b = minV(f.bis.value); if (f.von.value && f.bis.value && b > v) f.dauer.value = dz(b - v); };
+  f.querySelector('[data-a=teilen]').onclick = () => {
+    const i = +f.dataset.i, v = minV(f.von.value), e = minV(f.bis.value); if (e - v < 10) return melden('Diese Zeile ist zu kurz zum Teilen.', true);
+    const m = Math.round((v + e) / 2 / 5) * 5; f.bis.value = endeM(m); f.dauer.value = dz(m - v); tagZ[i] = { ...x(), von: v, bis: m };
+    const n = tagZ.push({ ...x(), von: m, bis: e, task: '', teile: [] }) - 1; f.insertAdjacentHTML('afterend', tagZeile(tagZ[n], n));
+    const g = f.nextElementSibling; tagBinden(g); g.classList.add('geaendert'); g.titel.focus(); g.titel.select();
+  };
+  const zb = f.querySelector('[data-a=zurueck]'); if (zb) zb.onclick = async () => {
+    const d = { d: tagD, von: uhrM(x().von), bis: bis24(endeM(x().bis)) };
+    if (!helferAn) return senden('/zeile_weg', d);
+    try { await api('/zeile_weg', d); melden('Zurückgenommen'); tagLaden(); liveHeute(); } catch (e) { melden(e.message, true); }
+  };
+}
+async function tagVorschlag(f) {
+  const t = f.titel.value.trim(); if (t.length < 2 || !helferAn) return;
+  let v; try { v = await api('/vorschlag?t=' + encodeURIComponent(t) + '&d=' + tagD, null, 4000); } catch { return; }
+  if (f.titel.value.trim() !== t || !v.kat) return; const h = [];
+  if (!f.dataset.kt && f.kat.value !== v.kat) { f.kat.value = v.kat; f.style.setProperty('--f', katFarbe(v.kat)); h.push(D.kat[v.kat]); }
+  if (!f.dataset.gt && v.ziel) { const s = f.ziel; if (![...s.options].some(o => +o.value === v.ziel)) s.insertAdjacentHTML('beforeend', `<option value="${v.ziel}">${esc(v.goal)}</option>`); if (+s.value !== v.ziel) { s.value = v.ziel; s.dataset.vor = 1; s.classList.remove('leer'); h.push('Goal „' + v.goal + '“'); } }
+  f.querySelector('.tz-vor').textContent = h.length ? 'Vorschlag: ' + h.join(', ') : '';
+}
+async function tagSpeichern(f) {
+  if (f._s || !f.isConnected) return; const x = tagZ[+f.dataset.i], v = f.von.value, b = f.bis.value;
+  if (!v || !b) return melden('Bitte Von und Bis angeben.', true);
+  if (minV(b) <= minV(v)) return melden('Das Ende muss nach dem Anfang liegen.', true);
+  const d = { d: tagD, von: v, bis: bis24(b), kat: f.kat.value, titel: f.titel.value.trim(), ziel: f.dataset.gt || x.ziel || f.ziel.dataset.vor ? (f.ziel.value === '' ? '' : +f.ziel.value) : '', alt_von: uhrM(x.von), alt_bis: bis24(endeM(x.bis)) };
+  if (!helferAn) {       // unterwegs: merken und so anzeigen, als wäre es gespeichert
+    senden('/zeile', d); f.classList.remove('geaendert');
+    tagZ[+f.dataset.i] = { ...x, von: minV(v), bis: minV(b), kat: d.kat, text: d.titel || D.kat[d.kat], quelle: 'eigen', wartet: true };
+    if (D.tag && D.tag[tagD]) D.tag[tagD] = tagZ; return tagZeichnen();
+  }
+  f._s = 1;
+  try { const r = await api('/zeile', d); f.classList.remove('geaendert'); melden(r.task ? `Gespeichert, Task erledigt${r.goal ? ': ' + r.goal : ''}` : 'Gespeichert'); await tagLaden(); liveHeute(); }
+  catch (e) { melden(e.message, true); }
+  f._s = 0;
+}
+$$('#tagwahl [data-t]').forEach(b => b.onclick = () => {
+  const t = +b.dataset.t, d = t === 0 ? new Date() : alsDatum(tagD || iso(new Date())); if (t) d.setDate(d.getDate() + t);
+  if (iso(d) > iso(new Date())) return; tagFilter = null; tagLaden(iso(d));
+});
+
 // ---------- alles zeichnen ----------
 function alles() {
   const st = new Date(D.stand);
   $('#stand').textContent = `Daten von ${st.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`;
-  termineZeichnen(); jetztZeichnen(); kuchen(); tasksZeichnen(); zieleZeichnen(); heuteKarteZeichnen(); schlafZeichnen(); appsZeichnen(); countdowns();
+  tagLaden(); termineZeichnen(); jetztZeichnen(); kuchen(); tasksZeichnen(); zieleZeichnen(); heuteKarteZeichnen(); schlafZeichnen(); appsZeichnen(); countdowns();
   if (seite === 2) grafikZeichnen();
 }

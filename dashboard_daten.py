@@ -192,6 +192,12 @@ def tasks():
             l['items'])
 
 
+def zeilen(d):
+    """„Dein Tag“: der Tag von 0 bis 24 Uhr wie in Saggis Time (gleiche Funktion)."""
+    try: return [{**x, 'teile': x['teile'][:6]} for x in T.tageszeilen(d)]
+    except Exception as e: log(f'zeilen {d}: {e}'); return []
+
+
 def schlaf():
     return [dict(r) for r in K.db().execute('SELECT d, von, bis, min FROM schlaf ORDER BY d DESC LIMIT 21')]
 
@@ -204,6 +210,7 @@ def sammeln():
         'termine': termine(heute - timedelta(days=1), heute + timedelta(days=45)),
         'untis': untis(heute, heute + timedelta(days=45)),
         'tage': tage(31),
+        'tag': {x.isoformat(): zeilen(x) for x in (heute, heute - timedelta(days=1))},
         'ziele': ziele(roh),
         'verlauf': verlauf(),
         'bereiche': [{'b': b, 'name': n, 'dienst': b in DIENST} for b, n in K.BEREICHE],
