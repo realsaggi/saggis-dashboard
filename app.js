@@ -1047,6 +1047,10 @@ function tagZeichnen() {
   // Kategorien mit Zeit: Klick hebt die Zeilen hervor
   const sum = {}; tagZ.filter(x => !x.plan).forEach(x => sum[x.kat] = (sum[x.kat] || 0) + x.bis - x.von);
   const gs = {}; Object.entries(sum).forEach(([k, v]) => { const g = gruppeVon(k); gs[g] = (gs[g] || 0) + v; });
+  if (!('sozial' in sum)) sum.sozial = 0;      // Social steht immer da
+  const offen = tagZ.filter(x => x.offen), vor = offen.filter(x => x.auto && x.auto.ziel);
+  $('#tagstatus').innerHTML = esc($('#tagstatus').textContent) + (offen.length ? ` · <b>${offen.length} ohne Goal</b>${vor.length ? ` <button class="klein" id="tagalle">Alle ${vor.length} Vorschläge übernehmen</button>` : ''}` : ' · <b class="ok">✓ Alles zugeordnet</b>');
+  const ab = $('#tagalle'); if (ab) ab.onclick = async () => { if (!helferAn) return melden('Das geht, wenn der PC an ist.', true); try { const r = await api('/auto_alle', { d: tagD }, 20000); melden(`${r.n} Zeilen zugeordnet`); tagLaden(); liveHeute(); } catch (e) { melden(e.message, true); } };
   $('#tagchips').innerHTML = Object.entries(gs).map(([g, v]) => `<span class="taggruppe" style="--f:${FARBE[g]}"><b>${GNAME[g]}</b> ${dz(v)}</span>`).join('') +
     Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<button class="tagchip${tagFilter === k ? ' an' : ''}" style="--f:${katFarbe(k)}" data-k="${k}"><i></i>${esc(D.kat[k] || k)} <b>${dz(v)}</b></button>`).join('');
   $$('#tagchips [data-k]').forEach(b => b.onclick = () => { tagFilter = tagFilter === b.dataset.k ? null : b.dataset.k; tagZeichnen(); });
@@ -1063,15 +1067,15 @@ function tagZeichnen() {
 function tagZeile(x, i) {
   const blass = tagFilter && tagFilter !== x.kat ? ' blass' : '';
   if (x.plan) return `<div class="tz plan${blass}" style="--f:${katFarbe(x.kat)}" data-i="${i}"><span><b>${esc(x.text)}</b><span class="klein leise">${esc(TQ[x.quelle] || '')}, geplant</span></span><span>${esc(D.kat[x.kat] || x.kat)}</span><span class="zahl">${dz(x.bis - x.von)}</span><span class="zahl">${uhrM(x.von)} – ${endeM(x.bis)}</span><span></span></div>`;
-  const leer = x.text === 'Nicht am PC', eigen = x.quelle === 'eigen';
-  return `<form class="tz${eigen ? ' eigen' : ''}${blass}${x.wartet ? ' wartet' : ''}" style="--f:${katFarbe(x.kat)}" data-i="${i}">
+  const leer = x.text === 'Nicht am PC', eigen = x.quelle === 'eigen', a = x.auto, az = a && a.ziel, ak = a && a.kat && a.kat !== x.kat ? a.kat : null;
+  return `<form class="tz${eigen ? ' eigen' : ''}${a ? ' vorschlag' : ''}${blass}${x.wartet ? ' wartet' : ''}" style="--f:${katFarbe(x.kat)}" data-i="${i}">
     <div class="tz-was"><input name="titel" list="tagtitel" autocomplete="off" maxlength="200" value="${esc(leer ? '' : x.text)}" placeholder="${leer ? 'Nicht am PC – was hast du gemacht?' : esc(D.kat[x.kat] || '')}">
-      <div class="tz-unter"><select name="ziel" class="tz-goal${x.ziel ? '' : ' leer'}">${goalOptionen(x.ziel, x.goal)}</select><span class="klein leise">${esc(TQ[x.quelle] || '')}</span>${x.task ? '<span class="klein ok">✓ Task erledigt</span>' : ''}${x.wartet ? '<span class="klein">⏳ wartet auf den PC</span>' : ''}<span class="klein tz-vor"></span></div>
+      <div class="tz-unter"><select name="ziel" class="tz-goal${x.ziel || az ? '' : ' leer'}"${az ? ' data-vor="1"' : ''}>${goalOptionen(x.ziel || az || null, x.goal || (a && a.goal))}</select><span class="klein leise">${esc(TQ[x.quelle] || '')}</span>${x.task ? '<span class="klein ok">✓ Task erledigt</span>' : ''}${x.wartet ? '<span class="klein">⏳ wartet auf den PC</span>' : ''}<span class="klein tz-vor">${a ? `${a.sicher ? 'Wie beim letzten Mal' : 'Vorschlag'}: ${[ak && D.kat[ak], az && 'Goal „' + esc(a.goal) + '“'].filter(Boolean).join(', ')}` : ''}</span></div>
       ${x.teile && x.teile.length ? `<div class="tz-teile klein leise">${x.teile.slice(0, 4).map(([a, m]) => `<span>${esc(a)} <b>${dz(m)}</b></span>`).join('')}</div>` : ''}</div>
-    <select name="kat">${katAuswahl(x.kat)}</select>
+    <select name="kat">${katAuswahl(ak || x.kat)}</select>
     <input name="dauer" class="zahl" value="${dz(x.bis - x.von)}" autocomplete="off" title="z. B. 45, 1:30 oder 1,5 h">
     <span class="tz-zeit"><input type="time" name="von" value="${uhrM(x.von)}"><span>–</span><input type="time" name="bis" value="${endeM(x.bis)}"></span>
-    <span class="tz-knoepfe"><button type="button" class="still klein" data-a="teilen" title="Zeile teilen">✂</button>${eigen ? '<button type="button" class="still klein" data-a="zurueck" title="Deine Angabe zurücknehmen">↺</button>' : ''}</span></form>`;
+    <span class="tz-knoepfe">${a ? '<button type="button" class="still klein ok" data-a="ok" title="Vorschlag übernehmen">✓</button>' : ''}<button type="button" class="still klein" data-a="teilen" title="Zeile teilen">✂</button>${eigen ? '<button type="button" class="still klein" data-a="zurueck" title="Deine Angabe zurücknehmen">↺</button>' : ''}</span></form>`;
 }
 function tagBinden(f) {
   const x = () => tagZ[+f.dataset.i], geaendert = () => f.classList.add('geaendert');
@@ -1090,6 +1094,7 @@ function tagBinden(f) {
     const n = tagZ.push({ ...x(), von: m, bis: e, task: '', teile: [] }) - 1; f.insertAdjacentHTML('afterend', tagZeile(tagZ[n], n));
     const g = f.nextElementSibling; tagBinden(g); g.classList.add('geaendert'); g.titel.focus(); g.titel.select();
   };
+  const ob = f.querySelector('[data-a=ok]'); if (ob) ob.onclick = () => tagSpeichern(f);
   const zb = f.querySelector('[data-a=zurueck]'); if (zb) zb.onclick = async () => {
     const d = { d: tagD, von: uhrM(x().von), bis: bis24(endeM(x().bis)) };
     if (!helferAn) return senden('/zeile_weg', d);

@@ -53,6 +53,7 @@ def post(p, d):
         return {'id': i}
     if p == '/zeile':          # „Dein Tag“: Zeile ändern, mit Goal wird daraus eine erledigte Task
         r = T.zeile(d.get('d'), d.get('von'), d.get('bis'), d.get('kat'), d.get('titel'), d.get('ziel'), d.get('alt_von'), d.get('alt_bis')); nachbauen(); return r
+    if p == '/auto_alle': r = {'n': T.auto_buchen(K.datum(d.get('d')), True)}; nachbauen(); return r
     if p == '/zeile_weg': T.zeile_weg(d.get('d'), d.get('von'), d.get('bis')); nachbauen(); return {}
     if p == '/eintrag_weg': K.db().execute('DELETE FROM eintrag WHERE id=?', (int(d['id']),)); K.geaendert(); return {}
     if p == '/task': r = T.neu(d.get('titel'), d.get('ziel'), d.get('d'), d.get('von'), d.get('bis'), False, False); nachbauen(); return r
